@@ -171,3 +171,33 @@ export const scheduledMessages = pgTable("scheduled_messages", {
     ],
   }),
 })
+
+export const writeupForms = pgTable("writeup_forms", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  createdAt,
+  updatedAt,
+
+  title: text("title").notNull(),
+  slug: text("slug").notNull().unique(),
+  description: text("description").notNull(),
+  opensAt: timestamp("opens_at", { withTimezone: true }).notNull(),
+  closesAt: timestamp("closes_at", { withTimezone: true }).notNull(),
+  maxFileMb: integer("max_file_mb").notNull(),
+})
+
+export const writeupSubmissions = pgTable(
+  "writeup_submissions",
+  {
+    // Also names the file in storage.
+    id: uuid("id").primaryKey(),
+    createdAt,
+
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => writeupForms.id, { onDelete: "cascade" }),
+    team: text("team").notNull(),
+    email: text("email").notNull(),
+    fileSize: integer("file_size").notNull(),
+  },
+  (table) => [index("writeup_submissions_form_id_idx").on(table.formId)]
+)

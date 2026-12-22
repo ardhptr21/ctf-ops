@@ -50,7 +50,7 @@ async function TimezoneCard() {
         <CardDescription>
           Dates and times are entered and shown in this timezone. If you change
           it, scheduled messages keep their date and time, but in the new
-          timezone.
+          timezone. Writeup forms still open and close at the same moment.
         </CardDescription>
       </CardHeader>
       <CardContent>

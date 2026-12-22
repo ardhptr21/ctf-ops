@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { CalendarClockIcon, PencilIcon, PlusIcon } from "lucide-react"
 
+import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -26,8 +27,8 @@ import { formatDateTime } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
 
 import { AutoRefresh } from "../_components/auto-refresh"
-import { DeleteMessageButton } from "./_components/delete-message-button"
 import { MessageStatus } from "./_components/message-status"
+import { deleteMessageAction } from "./actions"
 
 export const metadata: Metadata = {
   title: "Scheduled messages",
@@ -123,6 +124,7 @@ function MessageRow({
   const { id, content, embed, channelName, categoryName } = message
   const text = embed?.title || content || embed?.description || ""
   const preview = text.replace(/<@&\d+>/g, "@role")
+  const shortPreview = preview.slice(0, 60)
   const time = message.nextRunAt ?? message.lastRunAt
 
   return (
@@ -151,12 +153,18 @@ function MessageRow({
           <Button asChild variant="ghost" size="icon-sm">
             <Link
               href={`/dashboard/messages/${id}`}
-              aria-label={`Edit "${preview.slice(0, 60)}"`}
+              aria-label={`Edit "${shortPreview}"`}
             >
               <PencilIcon />
             </Link>
           </Button>
-          <DeleteMessageButton id={id} preview={preview.slice(0, 60)} />
+          <DeleteButton
+            label={`Delete "${shortPreview}"`}
+            title="Delete this message?"
+            description={`"${shortPreview}" won't be sent any more. Messages already in Discord stay there.`}
+            successMessage="Message deleted"
+            action={deleteMessageAction.bind(null, id)}
+          />
         </div>
       </TableCell>
     </TableRow>

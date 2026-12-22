@@ -75,6 +75,26 @@ export function formatDateTime(date: Date, timeZone: string) {
   }).format(date)
 }
 
+/** The moment a wall-clock date and time stand for in a timezone. */
+export function toDate(date: string, time: string, timeZone: string) {
+  const { epochMilliseconds } = Temporal.PlainDate.from(date).toZonedDateTime({
+    timeZone,
+    plainTime: Temporal.PlainTime.from(time),
+  })
+  return new Date(epochMilliseconds)
+}
+
+/** The reverse of `toDate`, as form field values. */
+export function toDateAndTime(value: Date, timeZone: string) {
+  const local = Temporal.Instant.fromEpochMilliseconds(
+    value.getTime()
+  ).toZonedDateTimeISO(timeZone)
+  return {
+    date: local.toPlainDate().toString(),
+    time: local.toPlainTime().toString({ smallestUnit: "minute" }),
+  }
+}
+
 export function getToday(timeZone: string) {
   return Temporal.Now.plainDateISO(timeZone).toString()
 }

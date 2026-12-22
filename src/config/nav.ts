@@ -1,6 +1,7 @@
 import {
   BotIcon,
   CalendarClockIcon,
+  FileTextIcon,
   LayoutDashboardIcon,
   SettingsIcon,
   type LucideIcon,
@@ -23,18 +24,19 @@ export const dashboardNav: NavGroup[] = [
     items: [
       { title: "Overview", href: "/dashboard", icon: LayoutDashboardIcon },
       {
-        title: "Scheduled messages",
+        title: "Scheduled",
         href: "/dashboard/messages",
         icon: CalendarClockIcon,
       },
+      { title: "Writeups", href: "/dashboard/writeups", icon: FileTextIcon },
     ],
   },
   {
     label: "Configuration",
     items: [
-      { title: "Bot settings", href: "/dashboard/bot", icon: BotIcon },
+      { title: "Bot", href: "/dashboard/bot", icon: BotIcon },
       {
-        title: "General settings",
+        title: "General",
         href: "/dashboard/settings",
         icon: SettingsIcon,
       },

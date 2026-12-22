@@ -16,40 +16,43 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 
-import { deleteMessageAction } from "../actions"
-
-type DeleteMessageButtonProps = {
-  id: string
-  preview: string
+type DeleteButtonProps = {
+  label: string
+  title: string
+  description: string
+  successMessage: string
+  action: () => Promise<{ error?: string } | void>
 }
 
-export function DeleteMessageButton({ id, preview }: DeleteMessageButtonProps) {
+export function DeleteButton({
+  label,
+  title,
+  description,
+  successMessage,
+  action,
+}: DeleteButtonProps) {
   const [isPending, startTransition] = React.useTransition()
 
   function handleDelete() {
     startTransition(async () => {
-      await deleteMessageAction(id)
-      toast.success("Message deleted")
+      const result = await action()
+      if (result?.error) toast.error(result.error)
+      else toast.success(successMessage)
     })
   }
 
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Delete "${preview}"`}
-        >
+        <Button variant="ghost" size="icon-sm" aria-label={label}>
           <Trash2Icon />
         </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Delete this message?</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            &quot;{preview}&quot; won&apos;t be sent any more. Messages already
-            in Discord stay there.
+            {description}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
