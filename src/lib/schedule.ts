@@ -8,10 +8,8 @@ export type Schedule = Pick<
   "date" | "time" | "repeat" | "weekdays"
 >
 
-/** Schedules are set to the minute, so anything within it is still on time. */
 export const ON_TIME_MS = 60_000
 
-/** The first run after the given moment, or null when there is none left. */
 export function getNextRun(
   schedule: Schedule,
   timeZone: string,
@@ -65,7 +63,6 @@ export function isTimeZone(value: string) {
   }
 }
 
-/** For example "Mon, 4 Jan 2027, 09:00". */
 export function formatDateTime(date: Date, timeZone: string) {
   return new Intl.DateTimeFormat("en-GB", {
     timeZone,
@@ -78,14 +75,12 @@ export function formatDateTime(date: Date, timeZone: string) {
   }).format(date)
 }
 
-/** Today's date as YYYY-MM-DD in the given timezone. */
 export function getToday(timeZone: string) {
   return Temporal.Now.plainDateISO(timeZone).toString()
 }
 
 export type TimeZoneOption = { value: string; offset: string }
 
-/** Every timezone the runtime knows, plus UTC and the one in use. */
 export function listTimeZones(current: string): TimeZoneOption[] {
   const names = new Set([current, ...Intl.supportedValuesOf("timeZone")])
   names.delete("UTC")
@@ -93,7 +88,6 @@ export function listTimeZones(current: string): TimeZoneOption[] {
   return ["UTC", ...[...names].sort()].map((value) => ({ value, offset: getOffset(value, now) }))
 }
 
-/** For example "GMT+7". */
 function getOffset(timeZone: string, date: Date) {
   const parts = new Intl.DateTimeFormat("en", {
     timeZone,

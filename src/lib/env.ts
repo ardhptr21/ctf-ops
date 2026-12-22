@@ -5,16 +5,13 @@ const envSchema = z.object({
     protocol: /^postgres(ql)?$/,
     error: "Set a PostgreSQL connection URL (postgresql://...)",
   }),
-  /** Public address of the dashboard. Requests from other origins are refused. */
   BETTER_AUTH_URL: z.url({
     protocol: /^https?$/,
     error: "Set the address of the dashboard (http://localhost:3000)",
   }),
-  /** Signs session cookies. Changing it signs everyone out. */
   BETTER_AUTH_SECRET: z
     .string("Set a random secret of at least 32 characters")
     .min(32, "Set a random secret of at least 32 characters"),
-  /** Encrypts the bot token in the database. Changing it makes it unreadable. */
   ENCRYPTION_KEY: z
     .string("Set a random key of at least 32 characters")
     .min(32, "Set a random key of at least 32 characters"),

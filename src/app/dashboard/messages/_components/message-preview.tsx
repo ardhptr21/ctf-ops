@@ -24,9 +24,7 @@ type Embed = NonNullable<MessageValues["embed"]>
 type MessagePreviewProps = {
   botName: string
   content: string
-  /** Null for a normal message. */
   embed: Embed | null
-  /** When it is sent, as entered in the form. */
   date: string
   time: string
   timezone: string
@@ -175,7 +173,6 @@ function PreviewImage({
     )
   }
   return (
-    // The image can be on any site, so next/image can't optimize it.
     // eslint-disable-next-line @next/next/no-img-element
     <img
       src={url}

@@ -12,7 +12,6 @@ export type CurrentUser = {
   email: string
 }
 
-/** The signed-in user, or null. Checked against the database once per request. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session) return null

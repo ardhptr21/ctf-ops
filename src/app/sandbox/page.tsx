@@ -36,7 +36,6 @@ const SECTIONS = [
 ]
 
 export default function SandboxPage() {
-  // Internal tool: only available from the dev server.
   if (process.env.NODE_ENV === "production") notFound()
 
   return (

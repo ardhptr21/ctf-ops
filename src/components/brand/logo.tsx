@@ -1,7 +1,6 @@
 import { cn } from "@/lib/utils"
 
 type LogoProps = React.ComponentProps<"span"> & {
-  /** Hide the wordmark and only render the mark (e.g. collapsed sidebar). */
   markOnly?: boolean
 }
 

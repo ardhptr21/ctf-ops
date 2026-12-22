@@ -15,7 +15,6 @@ const key = Buffer.from(
   hkdfSync("sha256", env.ENCRYPTION_KEY, "", "ctf-ops:secrets:v1", 32)
 )
 
-/** Encrypts a secret for storage. The output is base64: iv, tag, ciphertext. */
 export function encrypt(plaintext: string) {
   const iv = randomBytes(IV_LENGTH)
   const cipher = createCipheriv(ALGORITHM, key, iv, {
@@ -28,7 +27,6 @@ export function encrypt(plaintext: string) {
   return Buffer.concat([iv, cipher.getAuthTag(), ciphertext]).toString("base64")
 }
 
-/** Throws when the value was changed or encrypted with a different key. */
 export function decrypt(encrypted: string) {
   const data = Buffer.from(encrypted, "base64")
   const decipher = createDecipheriv(

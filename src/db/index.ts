@@ -1,5 +1,4 @@
-// The dashboard imports this file so the database can't reach client code. The
-// bot process runs outside Next.js and imports "@/db/client" directly.
+// Keeps the database out of client code. The bot imports "@/db/client".
 import "server-only"
 
 export { db } from "@/db/client"

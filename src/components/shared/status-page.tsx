@@ -1,14 +1,12 @@
 import { cn } from "@/lib/utils"
 
 type StatusPageProps = Omit<React.ComponentProps<"div">, "title"> & {
-  /** Short label above the title, e.g. "404". */
   code?: React.ReactNode
   title: React.ReactNode
   description: React.ReactNode
   action?: React.ReactNode
 }
 
-/** Centered message that takes over the page, e.g. not found or an error. */
 export function StatusPage({
   code,
   title,

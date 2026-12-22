@@ -26,7 +26,6 @@ type TimezoneFormProps = {
 export function TimezoneForm({ timezone, options }: TimezoneFormProps) {
   const [value, setValue] = React.useState(timezone)
   const [isPending, startTransition] = React.useTransition()
-  // Only the browser knows this, so it is empty while rendering on the server.
   const deviceTimezone = React.useSyncExternalStore(
     subscribe,
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,

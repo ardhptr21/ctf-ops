@@ -38,7 +38,6 @@ type SpecimenProps = React.ComponentProps<"div"> & {
   label: string
 }
 
-/** A labelled group of examples. `className` styles the example row. */
 export function Specimen({
   label,
   className,

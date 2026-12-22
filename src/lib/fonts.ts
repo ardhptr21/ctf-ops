@@ -17,5 +17,4 @@ const ubuntuMono = Ubuntu_Mono({
   weight: ["400", "700"],
 })
 
-/** Class names that define the font CSS variables used in globals.css. */
 export const fontVariables = `${rubik.variable} ${spaceGrotesk.variable} ${ubuntuMono.variable}`

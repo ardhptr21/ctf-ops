@@ -5,7 +5,6 @@ type PageHeaderProps = Omit<React.ComponentProps<"header">, "title"> & {
   eyebrow?: React.ReactNode
   title: React.ReactNode
   description?: React.ReactNode
-  /** Right-aligned actions; keep a single primary button per page. */
   actions?: React.ReactNode
 }
 

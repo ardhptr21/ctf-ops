@@ -18,11 +18,9 @@ export type BotSettings = {
   name: string | null
   applicationId: string | null
   enabled: boolean
-  /** False when the bot process hasn't reported for a while. */
   isProcessRunning: boolean
   state: BotState
   error: (typeof bot.$inferSelect)["error"]
-  /** Null unless the bot is online and Discord has answered a heartbeat. */
   latencyMs: number | null
 }
 
@@ -69,7 +67,6 @@ export async function getBotSettings(): Promise<BotSettings> {
     }
   }
 
-  // The bot process hasn't picked up the latest change yet.
   if (row.enabled) return { ...settings, state: "connecting", error: null }
   const isStopping = status === "online" || status === "connecting"
   return { ...settings, state: isStopping ? "stopping" : "offline", error: null }
@@ -94,7 +91,6 @@ export async function saveBotToken(values: {
     })
 }
 
-/** Returns false when there is no token yet. */
 export async function setBotEnabled(enabled: boolean) {
   const updated = await db
     .update(bot)

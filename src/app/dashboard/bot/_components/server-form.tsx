@@ -17,7 +17,6 @@ import type { Server } from "@/lib/bot/server"
 import { saveServerAction } from "../actions"
 
 type ServerFormProps = {
-  /** Null when no server is chosen, or the bot was removed from it. */
   serverId: string | null
   servers: Server[]
 }

@@ -5,7 +5,6 @@ import { fontVariables } from "@/lib/fonts"
 
 import "./globals.css"
 
-/** Replaces the root layout when it fails, so it brings its own document. */
 export default function GlobalError(props: ErrorPageProps) {
   return (
     <html lang="en" className={`${fontVariables} dark h-full antialiased`}>

@@ -38,7 +38,6 @@ function SelectTrigger({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Trigger> & {
   size?: "sm" | "default"
-  /** `violet` → DESIGN.md select-violet (deep-violet brand surface). */
   variant?: "default" | "violet"
 }) {
   return (

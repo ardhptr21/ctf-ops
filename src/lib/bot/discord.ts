@@ -40,14 +40,12 @@ const applicationSchema = z.object({
   bot: z.object({ username: z.string() }),
 })
 
-/** Asks Discord which bot a token belongs to. */
 export function lookupBot(token: string) {
   return getFromDiscord(token, "/applications/@me", applicationSchema)
 }
 
 const serversSchema = z.array(z.object({ id: z.string(), name: z.string() }))
 
-/** The servers the bot was added to. */
 export function listServers(token: string) {
   return getFromDiscord(token, "/users/@me/guilds", serversSchema)
 }
@@ -71,7 +69,6 @@ const rolesSchema = z.array(
     id: z.string(),
     name: z.string(),
     position: z.number(),
-    /** Managed roles belong to bots and integrations. */
     managed: z.boolean(),
   })
 )

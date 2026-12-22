@@ -15,7 +15,6 @@ type MessageData = MessageValues & {
   nextRunAt: Date
 }
 
-/** Upcoming messages first, then the most recent ones. */
 export function listMessages() {
   return db
     .select()
@@ -40,7 +39,6 @@ export async function createMessage(data: MessageData) {
   await db.insert(scheduledMessages).values(data)
 }
 
-/** Returns false when the message no longer exists. */
 export async function updateMessage(id: string, data: MessageData) {
   const updated = await db
     .update(scheduledMessages)

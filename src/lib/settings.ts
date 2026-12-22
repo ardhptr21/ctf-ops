@@ -39,7 +39,6 @@ export async function saveTimezone(timezone: string) {
       const nextRunAt = getNextRun(message, timezone, now)
       await tx
         .update(scheduledMessages)
-        // Without a next run, the new timezone moved the time into the past.
         .set(
           nextRunAt
             ? { nextRunAt }

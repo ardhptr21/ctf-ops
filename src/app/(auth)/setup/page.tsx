@@ -26,7 +26,6 @@ export default function SetupPage() {
 }
 
 async function SetupGate() {
-  // Check the database on every request, not at build time.
   await connection()
   if (!(await needsSetup())) redirect("/login")
   return <SetupForm />

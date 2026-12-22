@@ -19,7 +19,6 @@ type Result<T> = { ok: true; data: T } | { ok: false; error: ServerError }
 export type Server = { id: string; name: string }
 export type Channel = { id: string; name: string }
 export type ChannelGroup = {
-  /** Null for channels without a category. */
   category: { id: string; name: string } | null
   channels: Channel[]
 }
@@ -34,7 +33,6 @@ export const SERVER_ERROR_MESSAGES: Record<ServerError, string> = {
   unavailable: "Couldn't reach Discord. Try again in a moment.",
 }
 
-// Discord channel types that hold regular messages.
 const TEXT = 0
 const CATEGORY = 4
 const ANNOUNCEMENT = 5
@@ -72,7 +70,6 @@ export async function getServers(): Promise<Result<Server[]>> {
   return { ok: true, data: servers }
 }
 
-/** Text channels of the chosen server, grouped and ordered like in Discord. */
 export async function getChannelGroups(): Promise<
   Result<{ guildId: string; groups: ChannelGroup[] }>
 > {
@@ -100,7 +97,6 @@ export async function getChannelGroups(): Promise<
   }
 }
 
-/** Roles that can be mentioned. Empty when Discord doesn't answer. */
 export async function getRoles(): Promise<Role[]> {
   const [token, { guildId }] = await Promise.all([getToken(), getSettings()])
   if (!token || !guildId) return []

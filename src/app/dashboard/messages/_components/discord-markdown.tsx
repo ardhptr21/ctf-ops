@@ -1,7 +1,6 @@
 import * as React from "react"
 import { parse } from "discord-markdown-parser"
 
-/** The parts of the parser's output that are used here. */
 type MarkdownNode = {
   type: string
   content?: string | MarkdownNode[]
@@ -23,7 +22,6 @@ type DiscordMarkdownProps = {
   timezone: string
 }
 
-/** Renders text the way Discord formats it. Never outputs raw HTML. */
 export function DiscordMarkdown({
   children,
   names,
@@ -35,7 +33,6 @@ export function DiscordMarkdown({
   function render(content: MarkdownNode["content"]): React.ReactNode {
     if (!Array.isArray(content)) return content
     return content.map((node, index) => {
-      // A code block already ends its line.
       if (node.type === "br" && content[index - 1]?.type === "codeBlock") {
         return null
       }

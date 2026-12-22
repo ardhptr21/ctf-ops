@@ -51,7 +51,6 @@ function getInviteUrl(applicationId: string) {
 
 type StatusCardProps = {
   settings: BotSettings
-  /** Extra links or buttons next to "Add to server". */
   children?: React.ReactNode
 }
 

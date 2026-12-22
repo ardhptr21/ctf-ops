@@ -4,7 +4,6 @@ import { Pool } from "pg"
 import * as schema from "@/db/schema"
 import { env } from "@/lib/env"
 
-// Reuse one pool across hot reloads in development.
 const globalForDb = globalThis as typeof globalThis & { dbPool?: Pool }
 
 function createPool() {

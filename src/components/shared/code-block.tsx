@@ -8,15 +8,10 @@ import { cn } from "@/lib/utils"
 
 type CodeBlockProps = React.ComponentProps<"div"> & {
   code: string
-  /** Optional label shown in the top bar, e.g. a filename or "bash". */
   label?: string
   copyable?: boolean
 }
 
-/**
- * DESIGN.md › code-block — night surface, Monaco, 16px at every breakpoint,
- * horizontal scroll instead of wrapping.
- */
 export function CodeBlock({
   code,
   label,

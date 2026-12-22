@@ -18,7 +18,6 @@ import { MessageForm } from "./message-form"
 import { MESSAGE_GRID } from "./message-grid"
 
 type MessageEditorProps = {
-  /** Leave out to create a new message. */
   message?: ScheduledMessage
 }
 

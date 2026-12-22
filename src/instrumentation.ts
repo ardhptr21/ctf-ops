@@ -1,5 +1,4 @@
 export async function register() {
-  // Validate configuration at startup. If it is invalid, Next.js logs the
-  // problems and answers every request with a 500.
+  // Validates the environment variables at startup.
   await import("@/lib/env")
 }

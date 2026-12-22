@@ -17,7 +17,6 @@ export type NavGroup = {
   items: NavItem[]
 }
 
-/** Only list routes that exist. Add an item in the same change as its page. */
 export const dashboardNav: NavGroup[] = [
   {
     label: "Operations",

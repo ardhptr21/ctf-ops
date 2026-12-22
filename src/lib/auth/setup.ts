@@ -10,19 +10,16 @@ import type { SetupValues } from "@/lib/validations/auth"
 // Any constant works, as long as nothing else locks on the same number.
 const SETUP_LOCK_ID = 7_283_001
 
-/** Setup is open only while there are no accounts at all. */
 export async function needsSetup() {
   const [user] = await db.select({ id: users.id }).from(users).limit(1)
   return !user
 }
 
-/** Creates the first account. Returns false if one already exists. */
 export async function createFirstUser({
   name,
   email,
   password,
 }: Pick<SetupValues, "name" | "email" | "password">) {
-  // Skip the expensive hash when setup is already closed.
   if (!(await needsSetup())) return false
 
   const { password: hasher } = await auth.$context

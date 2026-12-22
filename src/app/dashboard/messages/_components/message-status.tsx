@@ -17,7 +17,6 @@ const ERROR_MESSAGES: Record<
 
 function getStatus({ nextRunAt, lastResult }: ScheduledMessage) {
   if (!nextRunAt) return lastResult ?? "missed"
-  // Only happens while the bot process isn't running to mark it itself.
   return Date.now() - nextRunAt.getTime() >= ON_TIME_MS ? "missed" : "scheduled"
 }
 

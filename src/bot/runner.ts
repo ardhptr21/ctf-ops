@@ -20,7 +20,6 @@ function createDiscordClient() {
   return new Client({ intents: [GatewayIntentBits.Guilds] })
 }
 
-/** Keeps one Discord connection in line with the settings in the database. */
 export class BotRunner {
   #createClient: () => Client
   #client: Client | null = null
@@ -40,7 +39,6 @@ export class BotRunner {
     return { ...this.#report, latencyMs: this.#latencyMs }
   }
 
-  /** The Discord client, while it can be used. */
   get onlineClient() {
     return this.#report.status === "online" ? this.#client : null
   }
@@ -53,7 +51,6 @@ export class BotRunner {
     return ping >= 0 ? Math.round(ping) : null
   }
 
-  /** Applies new settings, or retries if a failed connection is due. */
   async sync(row: BotRow) {
     const isChanged = row.revision !== this.#report.appliedRevision
     const isRetryDue = this.#retryAt !== null && Date.now() >= this.#retryAt
@@ -139,7 +136,6 @@ export class BotRunner {
     )
   }
 
-  /** A rejected token stays rejected, so only other failures are retried. */
   #fail(isTokenInvalid: boolean) {
     const client = this.#client
     this.#client = null

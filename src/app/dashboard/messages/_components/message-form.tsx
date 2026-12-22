@@ -54,7 +54,6 @@ import { saveMessageAction } from "../actions"
 import { MESSAGE_GRID } from "./message-grid"
 import { MessagePreview } from "./message-preview"
 
-/** Keeps the embed fields when switching to a normal message and back. */
 type FormValues = Omit<MessageValues, "embed"> & {
   type: "message" | "embed"
   embed: NonNullable<MessageValues["embed"]>
@@ -81,7 +80,6 @@ const REPEAT_LABELS: Record<(typeof REPEATS)[number], string> = {
 
 const validateMessage = zodResolver(messageSchema)
 
-/** Leaves the embed out of validation for a normal message. */
 const resolver: FormResolver = ({ type, ...values }, context, options) =>
   validateMessage(
     { ...values, embed: type === "embed" ? values.embed : null },
@@ -90,7 +88,6 @@ const resolver: FormResolver = ({ type, ...values }, context, options) =>
   ) as ReturnType<FormResolver>
 
 type MessageFormProps = {
-  /** Leave out to create a new message. */
   message?: ScheduledMessage
   botName: string
   channelGroups: ChannelGroup[]
@@ -277,7 +274,6 @@ export function MessageForm({
         </CardContent>
       </Card>
 
-      {/* Beside the form on wide screens, below the text on narrow ones. */}
       <div className="min-w-0 self-stretch xl:col-start-2 xl:row-span-3 xl:row-start-1">
         <div className="xl:sticky xl:top-20 xl:max-h-[calc(100svh-6rem)] xl:overflow-y-auto">
           <LivePreview
@@ -475,7 +471,6 @@ function LivePreview({
   )
 }
 
-/** Grouped by category, because channel names can be the same. */
 function ChannelOptions({ groups }: { groups: ChannelGroup[] }) {
   return (
     <SelectContent position="popper">

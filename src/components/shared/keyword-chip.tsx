@@ -1,9 +1,5 @@
 import { cn } from "@/lib/utils"
 
-/**
- * DESIGN.md › chip-lime-keyword — wraps a single keyword inside a heading as a
- * syntax highlight. Inherits the surrounding type. Keep to one per viewport.
- */
 export function KeywordChip({
   className,
   ...props

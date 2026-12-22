@@ -16,7 +16,6 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => shutdown.abort())
 }
 
-/** Resolves after the delay, or right away when shutting down. */
 function wait(ms: number) {
   return new Promise<void>((resolve) => {
     if (shutdown.signal.aborted) return resolve()
@@ -76,7 +75,6 @@ async function runExclusively() {
     if (!isLockLost) {
       await scheduler.finish()
       await runner.stop()
-      // No heartbeat tells the dashboard right away that this process is gone.
       await db
         .update(bot)
         .set({

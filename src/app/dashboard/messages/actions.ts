@@ -14,7 +14,6 @@ type SaveResult =
   | { ok: true; message: string }
   | { ok: false; error: string; field?: "channelId" | "time" }
 
-/** Creates a message, or updates the one with the given ID. */
 export async function saveMessageAction(
   id: unknown,
   input: unknown

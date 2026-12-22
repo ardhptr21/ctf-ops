@@ -19,7 +19,6 @@ type TextFieldProps = ControlProps & {
   error?: { message?: string }
 }
 
-/** Labelled input wired up for React Hook Form's `register`. */
 export function TextField({
   label,
   description,
@@ -27,7 +26,6 @@ export function TextField({
   ...props
 }: TextFieldProps) {
   const id = React.useId()
-  // The error replaces the description, so one id covers whichever is shown.
   const messageId = `${id}-message`
 
   return (

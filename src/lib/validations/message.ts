@@ -23,14 +23,12 @@ const embedSchema = z.object({
 export const messageSchema = z
   .object({
     content: z.string().trim().max(2000, "Use 2,000 characters or fewer."),
-    /** Null for a normal message. */
     embed: embedSchema.nullable(),
     allowMentions: z.boolean(),
     channelId: z.string().regex(/^\d{17,20}$/, "Choose a channel."),
     date: z.iso.date("Choose a date."),
     time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time."),
     repeat: z.enum(REPEATS),
-    /** 1 is Monday, 7 is Sunday. */
     weekdays: z.array(z.int().min(1).max(7)).max(7),
   })
   .superRefine(({ content, embed, repeat, weekdays }, context) => {

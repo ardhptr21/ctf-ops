@@ -1,7 +1,6 @@
 import { authClient } from "@/lib/auth/client"
 import type { LoginValues } from "@/lib/validations/auth"
 
-/** Signs in and opens the dashboard. Returns a message when it fails. */
 export async function signIn({ email, password }: LoginValues) {
   const { error } = await authClient.signIn.email({ email, password })
 

@@ -1,13 +1,6 @@
 import * as React from "react"
 import { cn } from "cn"
 
-/**
- * DESIGN.md › Cards & Containers
- * - default   → card follows the canvas (white + hairline-cloud / night + hairline-violet)
- * - featured  → card-pricing-featured (inverted night surface)
- * - spotlight → card-spotlight-violet (deep violet, rounded-2xl)
- * Cards never carry drop shadows on the dark canvas.
- */
 function Card({
   className,
   size = "default",

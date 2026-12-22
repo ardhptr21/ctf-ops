@@ -35,7 +35,6 @@ export function TokenForm({ hasToken }: { hasToken: boolean }) {
           setError("token", { message: error })
           return
         }
-        // Don't keep the token in the page once it is stored.
         reset()
         toast.success("Bot token saved")
       })}

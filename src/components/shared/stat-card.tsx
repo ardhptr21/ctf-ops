@@ -7,7 +7,6 @@ type StatCardProps = React.ComponentProps<typeof Card> & {
   label: React.ReactNode
   value: React.ReactNode
   icon?: LucideIcon
-  /** Supporting line under the value, e.g. "+3 since last week". */
   hint?: React.ReactNode
 }
 

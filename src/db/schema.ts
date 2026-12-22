@@ -51,7 +51,6 @@ export const sessions = pgTable(
   (table) => [index("sessions_user_id_idx").on(table.userId)]
 )
 
-/** Holds the password hash, in the row whose `providerId` is "credential". */
 export const accounts = pgTable(
   "accounts",
   {
@@ -118,21 +117,17 @@ export const bot = pgTable(
     }),
     /** The revision that `status` and `error` describe. */
     appliedRevision: integer("applied_revision").notNull().default(0),
-    /** Round trip to the Discord gateway. Null until it has been measured. */
     latencyMs: integer("latency_ms"),
     heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
   },
   (table) => [check("bot_single_row", sql`${table.id} = 1`)]
 )
 
-/** One row with the settings that apply to the whole installation. */
 export const settings = pgTable(
   "settings",
   {
     id: integer("id").primaryKey().default(1),
-    /** IANA name. Schedules are entered and shown in this timezone. */
     timezone: text("timezone").notNull().default("UTC"),
-    /** The one Discord server this installation manages. */
     guildId: text("guild_id"),
   },
   (table) => [check("settings_single_row", sql`${table.id} = 1`)]
@@ -145,13 +140,10 @@ export const scheduledMessages = pgTable("scheduled_messages", {
 
   guildId: text("guild_id").notNull(),
   channelId: text("channel_id").notNull(),
-  // Names from when the message was saved, so lists don't have to ask Discord.
   channelName: text("channel_name").notNull(),
   categoryName: text("category_name"),
 
-  /** Can be empty when there is an embed. */
   content: text("content").notNull(),
-  /** Null for a normal message. */
   embed: jsonb("embed").$type<NonNullable<MessageValues["embed"]>>(),
   allowMentions: boolean("allow_mentions").notNull().default(false),
 
@@ -164,7 +156,6 @@ export const scheduledMessages = pgTable("scheduled_messages", {
 
   /** Derived from the schedule and the timezone. Null when nothing is left. */
   nextRunAt: timestamp("next_run_at", { withTimezone: true }),
-  /** When the last run was due, and how it went. */
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   lastResult: text("last_result", {
     enum: ["sending", "sent", "missed", "failed"],

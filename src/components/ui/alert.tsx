@@ -1,11 +1,6 @@
 import * as React from "react"
 import { cn } from "cn"
 
-/**
- * Highlighted note inside a page or card. Violet, because DESIGN.md keeps lime
- * for headline chips. For a message that appears after an action, add
- * `role="alert"` so screen readers announce it.
- */
 function Alert({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div

@@ -30,7 +30,6 @@ type StatusBadgeProps = Omit<React.ComponentProps<typeof Badge>, "variant"> & {
   status: Status
 }
 
-/** Status pill for CTF events, the bot and scheduled messages. */
 export function StatusBadge({
   status,
   children,

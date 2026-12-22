@@ -22,7 +22,6 @@ type SendError = NonNullable<Message["lastError"]>
 export class MessageScheduler {
   #sending = new Set<Promise<void>>()
 
-  /** Call on startup: runs still marked as sending were cut off. */
   async closeInterrupted() {
     await db
       .update(scheduledMessages)
@@ -30,7 +29,6 @@ export class MessageScheduler {
       .where(eq(scheduledMessages.lastResult, "sending"))
   }
 
-  /** Pass null while the bot is offline. Runs that get too late are missed. */
   async sendDue(client: Client | null) {
     const now = new Date()
     const due = await db
@@ -48,7 +46,6 @@ export class MessageScheduler {
     for (const message of due) {
       if (!message.nextRunAt) continue
       const isMissed = now.getTime() - message.nextRunAt.getTime() >= ON_TIME_MS
-      // The bot may still connect in time.
       if (!client && !isMissed) continue
 
       const [claimed] = await db
@@ -63,7 +60,6 @@ export class MessageScheduler {
           lastError: null,
         })
         .where(
-          // Skip it if it was edited or deleted in the meantime.
           and(
             eq(scheduledMessages.id, message.id),
             eq(scheduledMessages.nextRunAt, message.nextRunAt)
@@ -79,7 +75,6 @@ export class MessageScheduler {
     }
   }
 
-  /** Resolves when nothing is being sent any more. */
   async finish() {
     await Promise.all(this.#sending)
   }

@@ -122,7 +122,6 @@ function MessageRow({
 }) {
   const { id, content, embed, channelName, categoryName } = message
   const text = embed?.title || content || embed?.description || ""
-  // Role mentions are stored as IDs, which mean nothing to a reader.
   const preview = text.replace(/<@&\d+>/g, "@role")
   const time = message.nextRunAt ?? message.lastRunAt
 

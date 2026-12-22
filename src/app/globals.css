@@ -156,7 +156,6 @@
   --card-foreground: var(--brand-on-primary);
   --popover: var(--brand-surface-night);
   --popover-foreground: var(--brand-on-primary);
-  /* On dark, the primary CTA is button-inverted (white fill, ink text). */
   --primary: var(--brand-on-primary);
   --primary-foreground: var(--brand-ink-deep);
   --primary-pressed: var(--brand-surface-press-light);

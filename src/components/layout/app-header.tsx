@@ -4,7 +4,6 @@ import { SidebarTrigger } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
 
 type AppHeaderProps = React.ComponentProps<"header"> & {
-  /** Slot for breadcrumbs or a page-level title. */
   children?: React.ReactNode
 }
 
