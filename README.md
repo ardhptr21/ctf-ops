@@ -12,14 +12,43 @@ Web dashboard for configuring and operating **CTF OPS** (`ctf-ops`), a Discord b
 
 ## Getting started
 
+You need Bun and Docker.
+
 ```bash
 bun install
+cp .env.example .env
+docker compose -f compose.dev.yaml up -d
 bun run dev
 ```
+
+If Docker is installed inside WSL, run `wsl docker compose -f compose.dev.yaml up -d` from Windows instead.
 
 Open [http://localhost:3000](http://localhost:3000) — the root redirects to `/dashboard`.
 
 Open [http://localhost:3000/sandbox](http://localhost:3000/sandbox) to preview the design tokens and components. It only exists on the dev server and returns a 404 in production builds.
+
+## Development database
+
+`compose.dev.yaml` starts PostgreSQL 18 for local development and nothing else.
+
+| Command                                                                  | Description                       |
+| ------------------------------------------------------------------------ | --------------------------------- |
+| `docker compose -f compose.dev.yaml up -d --wait`                        | Start and wait until it is ready  |
+| `docker compose -f compose.dev.yaml stop`                                | Stop and keep the data            |
+| `docker compose -f compose.dev.yaml exec postgres psql -U ctfops ctfops` | Open a SQL shell                  |
+| `docker compose -f compose.dev.yaml down -v`                             | Remove it and **delete all data** |
+
+## Configuration
+
+Variables are validated at startup in `src/lib/env.ts`.
+
+| Variable           | Required | Description                                       |
+| ------------------ | -------- | ------------------------------------------------- |
+| `DATABASE_URL`     | Yes      | PostgreSQL connection URL                         |
+| `DISCORD_GUILD_ID` | Not yet  | The one Discord server this app manages           |
+| `POSTGRES_PORT`    | No       | Host port for the dev database, `5432` by default |
+
+CTF OPS serves a single Discord server per installation.
 
 ## Scripts
 
