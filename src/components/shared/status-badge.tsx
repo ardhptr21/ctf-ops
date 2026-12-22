@@ -7,6 +7,7 @@ const STATUS = {
   ended: { label: "Ended", variant: "secondary", dot: "bg-muted-foreground" },
   draft: { label: "Draft", variant: "outline", dot: "bg-muted-foreground" },
   online: { label: "Online", variant: "token", dot: "bg-lime" },
+  connecting: { label: "Connecting", variant: "outline", dot: "bg-violet-mid" },
   offline: { label: "Offline", variant: "secondary", dot: "bg-muted-foreground" },
   error: { label: "Error", variant: "destructive", dot: "bg-destructive" },
 } as const satisfies Record<

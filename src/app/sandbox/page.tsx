@@ -27,7 +27,7 @@ const SECTIONS = [
   { id: "typography", label: "Typography" },
   { id: "shape", label: "Shape" },
   { id: "buttons", label: "Buttons" },
-  { id: "badges", label: "Badges" },
+  { id: "badges", label: "Badges and alerts" },
   { id: "cards", label: "Cards" },
   { id: "forms", label: "Forms" },
   { id: "data", label: "Data" },

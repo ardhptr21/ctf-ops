@@ -1,4 +1,4 @@
-import { LayoutDashboardIcon, type LucideIcon } from "lucide-react"
+import { BotIcon, LayoutDashboardIcon, type LucideIcon } from "lucide-react"
 
 export type NavItem = {
   title: string
@@ -18,5 +18,9 @@ export const dashboardNav: NavGroup[] = [
     items: [
       { title: "Overview", href: "/dashboard", icon: LayoutDashboardIcon },
     ],
+  },
+  {
+    label: "Configuration",
+    items: [{ title: "Bot settings", href: "/dashboard/bot", icon: BotIcon }],
   },
 ]

@@ -2,6 +2,7 @@ import {
   ArrowRightIcon,
   BotIcon,
   FlagIcon,
+  InfoIcon,
   PlusIcon,
   PuzzleIcon,
   UsersIcon,
@@ -13,6 +14,7 @@ import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
 import { StatCard } from "@/components/shared/stat-card"
 import { StatusBadge, type Status } from "@/components/shared/status-badge"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -74,6 +76,7 @@ const STATUSES: Status[] = [
   "upcoming",
   "ended",
   "draft",
+  "connecting",
   "online",
   "offline",
   "error",
@@ -140,7 +143,7 @@ export function Buttons() {
 
 export function Badges() {
   return (
-    <Section id="badges" title="Badges">
+    <Section id="badges" title="Badges and alerts">
       <Specimen label="Variants">
         {BADGE_VARIANTS.map((variant) => (
           <Badge key={variant} variant={variant}>
@@ -152,6 +155,15 @@ export function Badges() {
         {STATUSES.map((status) => (
           <StatusBadge key={status} status={status} />
         ))}
+      </Specimen>
+      <Specimen label="Alert">
+        <Alert className="max-w-xl">
+          <InfoIcon aria-hidden />
+          <AlertTitle>A token is saved</AlertTitle>
+          <AlertDescription>
+            Enter a new one only to replace it.
+          </AlertDescription>
+        </Alert>
       </Specimen>
     </Section>
   )

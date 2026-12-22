@@ -1,4 +1,13 @@
-import { boolean, index, pgTable, text, timestamp } from "drizzle-orm/pg-core"
+import { sql } from "drizzle-orm"
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core"
 
 const createdAt = timestamp("created_at", { withTimezone: true })
   .notNull()
@@ -76,4 +85,38 @@ export const verifications = pgTable(
     updatedAt,
   },
   (table) => [index("verifications_identifier_idx").on(table.identifier)]
+)
+
+/**
+ * One row that holds what the dashboard wants the bot to do and what the bot
+ * process last reported. Each side only writes its own columns.
+ */
+export const bot = pgTable(
+  "bot",
+  {
+    id: integer("id").primaryKey().default(1),
+
+    // Written by the dashboard. Every change also increments `revision`.
+    tokenEncrypted: text("token_encrypted"),
+    applicationId: text("application_id"),
+    name: text("name"),
+    enabled: boolean("enabled").notNull().default(false),
+    revision: integer("revision").notNull().default(0),
+
+    // Written by the bot process.
+    status: text("status", {
+      enum: ["offline", "connecting", "online", "error"],
+    })
+      .notNull()
+      .default("offline"),
+    error: text("error", {
+      enum: ["invalid_token", "unreadable_token", "connection_failed"],
+    }),
+    /** The revision that `status` and `error` describe. */
+    appliedRevision: integer("applied_revision").notNull().default(0),
+    /** Round trip to the Discord gateway. Null until it has been measured. */
+    latencyMs: integer("latency_ms"),
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true }),
+  },
+  (table) => [check("bot_single_row", sql`${table.id} = 1`)]
 )

@@ -14,6 +14,10 @@ const envSchema = z.object({
   BETTER_AUTH_SECRET: z
     .string("Set a random secret of at least 32 characters")
     .min(32, "Set a random secret of at least 32 characters"),
+  /** Encrypts the bot token in the database. Changing it makes it unreadable. */
+  ENCRYPTION_KEY: z
+    .string("Set a random key of at least 32 characters")
+    .min(32, "Set a random key of at least 32 characters"),
   /**
    * CTF OPS manages exactly one Discord server, so it is configuration rather
    * than data. Optional until the Discord integration needs it.

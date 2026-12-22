@@ -8,6 +8,20 @@
       "when": 1797913087737,
       "tag": "0000_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797914153835,
+      "tag": "0001_bot",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797915855454,
+      "tag": "0002_bot_latency",
+      "breakpoints": true
     }
   ]
 }

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 
 import { signIn } from "@/components/auth/sign-in"
-import { TextField } from "@/components/auth/text-field"
+import { TextField } from "@/components/shared/text-field"
 import { Button } from "@/components/ui/button"
 import { FieldError, FieldGroup } from "@/components/ui/field"
 import { loginSchema } from "@/lib/validations/auth"

@@ -9,6 +9,7 @@ Web dashboard for configuring and operating **CTF OPS** (`ctf-ops`), a Discord b
 - [Tailwind CSS v4](https://tailwindcss.com)
 - [shadcn/ui](https://ui.shadcn.com) on Radix primitives
 - [PostgreSQL](https://www.postgresql.org) with [Drizzle ORM](https://orm.drizzle.team)
+- [discord.js](https://discord.js.org) — the bot
 - [Better Auth](https://better-auth.com) — email and password login
 - [Zod](https://zod.dev) + React Hook Form for schema validation
 
@@ -18,7 +19,7 @@ You need Bun and Docker.
 
 ```bash
 bun install
-cp .env.example .env    # then set BETTER_AUTH_SECRET
+cp .env.example .env    # then set BETTER_AUTH_SECRET and ENCRYPTION_KEY
 docker compose -f compose.dev.yaml up -d --wait
 bun run db:migrate
 bun run dev
@@ -49,6 +50,16 @@ To change tables, edit `src/db/schema.ts`, run `bun run db:generate --name <chan
 - Call `requireUser()` from `src/lib/auth/session.ts` in every protected page and server action. `src/proxy.ts` only checks that a cookie exists.
 - Sessions last 7 days and are stored in the database. Sign-in is limited to 5 attempts per minute per IP address.
 
+## Bot
+
+The bot runs in its own process, separate from the dashboard. `bun run dev` starts both. In production, run `bun run start` and `bun run start:bot` side by side.
+
+1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications) and copy its token from the Bot page.
+2. Save the token in the dashboard under **Bot settings**. It is checked with Discord, then stored encrypted.
+3. Use **Add to server** to invite the bot, then turn on the switch.
+
+The dashboard only writes the settings to the database. The bot process reads them every 2 seconds, connects or disconnects, and reports its status back. If several bot processes start, one runs and the others wait.
+
 ## Configuration
 
 Variables are validated at startup in `src/lib/env.ts`.
@@ -58,6 +69,7 @@ Variables are validated at startup in `src/lib/env.ts`.
 | `DATABASE_URL`       | Yes      | PostgreSQL connection URL                         |
 | `BETTER_AUTH_URL`    | Yes      | Address of the dashboard                          |
 | `BETTER_AUTH_SECRET` | Yes      | Signs session cookies, at least 32 characters     |
+| `ENCRYPTION_KEY`     | Yes      | Encrypts the bot token, at least 32 characters    |
 | `DISCORD_GUILD_ID`   | Not yet  | The one Discord server this app manages           |
 | `POSTGRES_PORT`      | No       | Host port for the dev database, `5432` by default |
 
@@ -67,9 +79,12 @@ CTF OPS serves a single Discord server per installation.
 
 | Script                | Description                        |
 | --------------------- | ---------------------------------- |
-| `bun run dev`         | Start the dev server               |
+| `bun run dev`         | Start the dashboard and the bot    |
+| `bun run dev:web`     | Start only the dashboard           |
+| `bun run dev:bot`     | Start only the bot                 |
 | `bun run build`       | Production build                   |
 | `bun run start`       | Serve the production build         |
+| `bun run start:bot`   | Run the bot in production          |
 | `bun run lint`        | Lint with ESLint                   |
 | `bun run typecheck`   | Type-check with `tsc --noEmit`     |
 | `bun run db:generate` | Create a migration from the schema |
@@ -82,6 +97,7 @@ CTF OPS serves a single Discord server per installation.
 src/
 ├── app/                 # Routes (dashboard-first, no landing page)
 │   └── dashboard/
+├── bot/                 # The bot process
 ├── components/
 │   ├── auth/            # Login and setup form pieces
 │   ├── brand/           # Logo
@@ -92,7 +108,7 @@ src/
 ├── config/              # Site and navigation config
 ├── db/                  # Drizzle schema and client
 ├── hooks/
-└── lib/                 # Auth, env and validation
+└── lib/                 # Auth, bot settings, encryption, env and validation
 ```
 
 ## Design system

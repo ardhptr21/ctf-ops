@@ -1,0 +1,1 @@
+ALTER TABLE "bot" ADD COLUMN "latency_ms" integer;
