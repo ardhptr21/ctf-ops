@@ -4,12 +4,15 @@ import { FlagIcon, PlusIcon } from "lucide-react"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
 import { Button } from "@/components/ui/button"
+import { requireUser } from "@/lib/auth/session"
 
 export const metadata: Metadata = {
   title: "Overview",
 }
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  await requireUser()
+
   return (
     <>
       <PageHeader

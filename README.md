@@ -8,6 +8,8 @@ Web dashboard for configuring and operating **CTF OPS** (`ctf-ops`), a Discord b
 - [Next.js](https://nextjs.org) (App Router, Cache Components)
 - [Tailwind CSS v4](https://tailwindcss.com)
 - [shadcn/ui](https://ui.shadcn.com) on Radix primitives
+- [PostgreSQL](https://www.postgresql.org) with [Drizzle ORM](https://orm.drizzle.team)
+- [Better Auth](https://better-auth.com) — email and password login
 - [Zod](https://zod.dev) + React Hook Form for schema validation
 
 ## Getting started
@@ -16,14 +18,15 @@ You need Bun and Docker.
 
 ```bash
 bun install
-cp .env.example .env
-docker compose -f compose.dev.yaml up -d
+cp .env.example .env    # then set BETTER_AUTH_SECRET
+docker compose -f compose.dev.yaml up -d --wait
+bun run db:migrate
 bun run dev
 ```
 
-If Docker is installed inside WSL, run `wsl docker compose -f compose.dev.yaml up -d` from Windows instead.
+If Docker is installed inside WSL, run `wsl docker compose -f compose.dev.yaml up -d --wait` from Windows instead. WSL stops when no Linux program is using it, which stops the database too, so keep an Ubuntu terminal open while you work.
 
-Open [http://localhost:3000](http://localhost:3000) — the root redirects to `/dashboard`.
+Open [http://localhost:3000](http://localhost:3000) — the root redirects to `/dashboard`. On first run you are sent to `/setup` to create the admin account.
 
 Open [http://localhost:3000/sandbox](http://localhost:3000/sandbox) to preview the design tokens and components. It only exists on the dev server and returns a 404 in production builds.
 
@@ -38,27 +41,40 @@ Open [http://localhost:3000/sandbox](http://localhost:3000/sandbox) to preview t
 | `docker compose -f compose.dev.yaml exec postgres psql -U ctfops ctfops` | Open a SQL shell                  |
 | `docker compose -f compose.dev.yaml down -v`                             | Remove it and **delete all data** |
 
+To change tables, edit `src/db/schema.ts`, run `bun run db:generate --name <change>`, commit the new file in `drizzle/`, then run `bun run db:migrate`.
+
+## Authentication
+
+- There is no public sign-up. `/setup` creates the first account and closes once any account exists, so open it right after deploying.
+- Call `requireUser()` from `src/lib/auth/session.ts` in every protected page and server action. `src/proxy.ts` only checks that a cookie exists.
+- Sessions last 7 days and are stored in the database. Sign-in is limited to 5 attempts per minute per IP address.
+
 ## Configuration
 
 Variables are validated at startup in `src/lib/env.ts`.
 
-| Variable           | Required | Description                                       |
-| ------------------ | -------- | ------------------------------------------------- |
-| `DATABASE_URL`     | Yes      | PostgreSQL connection URL                         |
-| `DISCORD_GUILD_ID` | Not yet  | The one Discord server this app manages           |
-| `POSTGRES_PORT`    | No       | Host port for the dev database, `5432` by default |
+| Variable             | Required | Description                                       |
+| -------------------- | -------- | ------------------------------------------------- |
+| `DATABASE_URL`       | Yes      | PostgreSQL connection URL                         |
+| `BETTER_AUTH_URL`    | Yes      | Address of the dashboard                          |
+| `BETTER_AUTH_SECRET` | Yes      | Signs session cookies, at least 32 characters     |
+| `DISCORD_GUILD_ID`   | Not yet  | The one Discord server this app manages           |
+| `POSTGRES_PORT`      | No       | Host port for the dev database, `5432` by default |
 
 CTF OPS serves a single Discord server per installation.
 
 ## Scripts
 
-| Script              | Description                     |
-| ------------------- | ------------------------------- |
-| `bun run dev`       | Start the dev server            |
-| `bun run build`     | Production build                |
-| `bun run start`     | Serve the production build      |
-| `bun run lint`      | Lint with ESLint                |
-| `bun run typecheck` | Type-check with `tsc --noEmit`  |
+| Script                | Description                        |
+| --------------------- | ---------------------------------- |
+| `bun run dev`         | Start the dev server               |
+| `bun run build`       | Production build                   |
+| `bun run start`       | Serve the production build         |
+| `bun run lint`        | Lint with ESLint                   |
+| `bun run typecheck`   | Type-check with `tsc --noEmit`     |
+| `bun run db:generate` | Create a migration from the schema |
+| `bun run db:migrate`  | Apply pending migrations           |
+| `bun run db:studio`   | Browse the database                |
 
 ## Project structure
 
@@ -67,14 +83,16 @@ src/
 ├── app/                 # Routes (dashboard-first, no landing page)
 │   └── dashboard/
 ├── components/
+│   ├── auth/            # Login and setup form pieces
 │   ├── brand/           # Logo
 │   ├── layout/          # Dashboard shell, sidebar, header, theme toggle
 │   ├── providers/       # Theme, tooltip and toaster providers
 │   ├── shared/          # App-level building blocks (page header, stat card, …)
 │   └── ui/              # shadcn/ui primitives, restyled to DESIGN.md
 ├── config/              # Site and navigation config
+├── db/                  # Drizzle schema and client
 ├── hooks/
-└── lib/
+└── lib/                 # Auth, env and validation
 ```
 
 ## Design system

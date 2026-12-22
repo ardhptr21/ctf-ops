@@ -1,13 +1,18 @@
+import { Suspense } from "react"
 import Link from "next/link"
 
 import { Logo } from "@/components/brand/logo"
 import { NavMain } from "@/components/layout/nav-main"
+import { UserMenu } from "@/components/layout/user-menu"
 import {
   Sidebar,
   SidebarContent,
+  SidebarFooter,
   SidebarHeader,
   SidebarRail,
 } from "@/components/ui/sidebar"
+import { Skeleton } from "@/components/ui/skeleton"
+import { requireUser } from "@/lib/auth/session"
 
 export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
   return (
@@ -24,7 +29,17 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
       <SidebarContent>
         <NavMain />
       </SidebarContent>
+      <SidebarFooter>
+        <Suspense fallback={<Skeleton className="h-12 w-full" />}>
+          <CurrentUserMenu />
+        </Suspense>
+      </SidebarFooter>
       <SidebarRail />
     </Sidebar>
   )
+}
+
+async function CurrentUserMenu() {
+  const { name, email } = await requireUser()
+  return <UserMenu name={name} email={email} />
 }
