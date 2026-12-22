@@ -1,36 +1,59 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CTF OPS
 
-## Getting Started
+Web dashboard for configuring and operating **CTF OPS** (`ctf-ops`), a Discord bot for managing CTF events.
 
-First, run the development server:
+## Stack
+
+- [Bun](https://bun.sh) — runtime and package manager
+- [Next.js](https://nextjs.org) (App Router, Cache Components)
+- [Tailwind CSS v4](https://tailwindcss.com)
+- [shadcn/ui](https://ui.shadcn.com) on Radix primitives
+- [Zod](https://zod.dev) + React Hook Form for schema validation
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+bun install
+bun run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000) — the root redirects to `/dashboard`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Open [http://localhost:3000/sandbox](http://localhost:3000/sandbox) to preview the design tokens and components. It only exists on the dev server and returns a 404 in production builds.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Scripts
 
-## Learn More
+| Script              | Description                     |
+| ------------------- | ------------------------------- |
+| `bun run dev`       | Start the dev server            |
+| `bun run build`     | Production build                |
+| `bun run start`     | Serve the production build      |
+| `bun run lint`      | Lint with ESLint                |
+| `bun run typecheck` | Type-check with `tsc --noEmit`  |
 
-To learn more about Next.js, take a look at the following resources:
+## Project structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+src/
+├── app/                 # Routes (dashboard-first, no landing page)
+│   └── dashboard/
+├── components/
+│   ├── brand/           # Logo
+│   ├── layout/          # Dashboard shell, sidebar, header, theme toggle
+│   ├── providers/       # Theme, tooltip and toaster providers
+│   ├── shared/          # App-level building blocks (page header, stat card, …)
+│   └── ui/              # shadcn/ui primitives, restyled to DESIGN.md
+├── config/              # Site and navigation config
+├── hooks/
+└── lib/
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Design system
 
-## Deploy on Vercel
+All visual decisions follow [`DESIGN.md`](./DESIGN.md). Tokens are defined in
+`src/app/globals.css`:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Brand colors are exposed as Tailwind colors (`bg-night`, `bg-lime`, `text-violet-mid`, …).
+- Typography roles are utilities prefixed with `type-` (`type-heading-xl`, `type-button-cap`, `type-micro-cap`, …).
+- Radius follows the DESIGN.md scale (`rounded-xs` 4px → `rounded-2xl` 18px).
+- The app defaults to the midnight dark canvas; light mode maps to the transactional white canvas.

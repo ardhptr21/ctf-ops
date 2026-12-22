@@ -1,7 +1,6 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -12,6 +11,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
-};
+  // Dashboard-first app: there is no landing page yet.
+  async redirects() {
+    return [{ source: "/", destination: "/dashboard", permanent: false }]
+  },
+}
 
-export default nextConfig;
+export default nextConfig

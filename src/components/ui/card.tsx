@@ -1,17 +1,31 @@
 import * as React from "react"
 import { cn } from "cn"
 
+/**
+ * DESIGN.md › Cards & Containers
+ * - default   → card follows the canvas (white + hairline-cloud / night + hairline-violet)
+ * - featured  → card-pricing-featured (inverted night surface)
+ * - spotlight → card-spotlight-violet (deep violet, rounded-2xl)
+ * Cards never carry drop shadows on the dark canvas.
+ */
 function Card({
   className,
   size = "default",
+  variant = "default",
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm" }) {
+}: React.ComponentProps<"div"> & {
+  size?: "default" | "sm" | "lg"
+  variant?: "default" | "featured" | "spotlight"
+}) {
   return (
     <div
       data-slot="card"
       data-size={size}
+      data-variant={variant}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl bg-card py-(--card-spacing) text-sm text-card-foreground ring-1 ring-foreground/10 [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl border bg-card py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(6)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=lg]:[--card-spacing:--spacing(8)] data-[size=sm]:[--card-spacing:--spacing(4)] *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        "data-[variant=featured]:border-hairline-violet data-[variant=featured]:bg-night data-[variant=featured]:text-white",
+        "data-[variant=spotlight]:rounded-2xl data-[variant=spotlight]:border-transparent data-[variant=spotlight]:bg-violet-deep data-[variant=spotlight]:text-white",
         className
       )}
       {...props}
@@ -37,7 +51,7 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-title"
       className={cn(
-        "font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm",
+        "font-heading type-heading-sm group-data-[size=sm]/card:text-base group-data-[size=lg]/card:type-heading-md",
         className
       )}
       {...props}
@@ -49,7 +63,7 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-description"
-      className={cn("text-sm text-muted-foreground", className)}
+      className={cn("type-caption text-muted-foreground group-data-[variant=featured]/card:text-on-dark-muted group-data-[variant=spotlight]/card:text-white/75", className)}
       {...props}
     />
   )
@@ -83,7 +97,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-footer"
       className={cn(
-        "flex items-center rounded-b-xl border-t bg-muted/50 p-(--card-spacing)",
+        "flex items-center rounded-b-xl border-t bg-muted/50 p-(--card-spacing) group-data-[variant=featured]/card:border-hairline-violet group-data-[variant=featured]/card:bg-transparent group-data-[variant=spotlight]/card:border-white/15 group-data-[variant=spotlight]/card:bg-transparent",
         className
       )}
       {...props}
