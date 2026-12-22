@@ -7,8 +7,13 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 
-type TextFieldProps = React.ComponentProps<typeof Input> & {
+type ControlProps =
+  | ({ multiline?: false } & React.ComponentProps<typeof Input>)
+  | ({ multiline: true } & React.ComponentProps<typeof Textarea>)
+
+type TextFieldProps = ControlProps & {
   label: string
   description?: string
   error?: { message?: string }
@@ -28,7 +33,7 @@ export function TextField({
   return (
     <Field data-invalid={!!error}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
+      <Control
         id={id}
         aria-invalid={!!error}
         aria-describedby={error || description ? messageId : undefined}
@@ -42,5 +47,13 @@ export function TextField({
         )
       )}
     </Field>
+  )
+}
+
+function Control({ multiline, ...props }: ControlProps) {
+  return multiline ? (
+    <Textarea {...(props as React.ComponentProps<typeof Textarea>)} />
+  ) : (
+    <Input {...(props as React.ComponentProps<typeof Input>)} />
   )
 }

@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm"
 
 import { BotRunner } from "@/bot/runner"
+import { MessageScheduler } from "@/bot/scheduler"
 import { db, pool } from "@/db/client"
 import { bot } from "@/db/schema"
 
@@ -35,6 +36,7 @@ function wait(ms: number) {
  */
 async function runExclusively() {
   const runner = new BotRunner()
+  const scheduler = new MessageScheduler()
   const lock = await pool.connect()
   let isLockLost = false
   const onLockLost = () => {
@@ -57,6 +59,7 @@ async function runExclusively() {
     if (shutdown.signal.aborted) return
 
     await db.insert(bot).values({ id: 1 }).onConflictDoNothing()
+    await scheduler.closeInterrupted()
     console.log("Bot process is ready")
 
     while (!shutdown.signal.aborted && !isLockLost) {
@@ -66,10 +69,12 @@ async function runExclusively() {
         .update(bot)
         .set({ ...runner.report, heartbeatAt: sql`now()` })
         .where(eq(bot.id, 1))
+      await scheduler.sendDue(runner.onlineClient)
       await wait(SYNC_INTERVAL_MS)
     }
 
     if (!isLockLost) {
+      await scheduler.finish()
       await runner.stop()
       // No heartbeat tells the dashboard right away that this process is gone.
       await db

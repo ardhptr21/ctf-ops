@@ -1,0 +1,103 @@
+import { Temporal } from "temporal-polyfill"
+
+import type { MessageValues } from "@/lib/validations/message"
+
+/** A wall-clock schedule. It only becomes a moment in time with a timezone. */
+export type Schedule = Pick<
+  MessageValues,
+  "date" | "time" | "repeat" | "weekdays"
+>
+
+/** Schedules are set to the minute, so anything within it is still on time. */
+export const ON_TIME_MS = 60_000
+
+/** The first run after the given moment, or null when there is none left. */
+export function getNextRun(
+  schedule: Schedule,
+  timeZone: string,
+  after: Date
+): Date | null {
+  const start = Temporal.PlainDate.from(schedule.date)
+  const plainTime = Temporal.PlainTime.from(schedule.time)
+  const today = Temporal.Instant.fromEpochMilliseconds(after.getTime())
+    .toZonedDateTimeISO(timeZone)
+    .toPlainDate()
+
+  for (const date of getCandidates(schedule, start, today)) {
+    // Times skipped by a clock change move forward to the next valid time.
+    const run = date.toZonedDateTime({ timeZone, plainTime }).epochMilliseconds
+    if (run > after.getTime()) return new Date(run)
+  }
+  return null
+}
+
+function getCandidates(
+  { repeat, weekdays }: Schedule,
+  start: Temporal.PlainDate,
+  today: Temporal.PlainDate
+) {
+  const from = Temporal.PlainDate.compare(start, today) > 0 ? start : today
+  const nextDays = Array.from({ length: 8 }, (_, days) => from.add({ days }))
+
+  switch (repeat) {
+    case "none":
+      return [start]
+    case "daily":
+      return nextDays
+    case "weekly":
+      return nextDays.filter((date) => weekdays.includes(date.dayOfWeek))
+    case "monthly": {
+      const { months } = start
+        .toPlainYearMonth()
+        .until(from.toPlainYearMonth(), { largestUnit: "months" })
+      // Adding to the start keeps the 31st, and shorter months use their last day.
+      return [0, 1].map((extra) => start.add({ months: months + extra }))
+    }
+  }
+}
+
+export function isTimeZone(value: string) {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: value })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** For example "Mon, 4 Jan 2027, 09:00". */
+export function formatDateTime(date: Date, timeZone: string) {
+  return new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date)
+}
+
+/** Today's date as YYYY-MM-DD in the given timezone. */
+export function getToday(timeZone: string) {
+  return Temporal.Now.plainDateISO(timeZone).toString()
+}
+
+export type TimeZoneOption = { value: string; offset: string }
+
+/** Every timezone the runtime knows, plus UTC and the one in use. */
+export function listTimeZones(current: string): TimeZoneOption[] {
+  const names = new Set([current, ...Intl.supportedValuesOf("timeZone")])
+  names.delete("UTC")
+  const now = new Date()
+  return ["UTC", ...[...names].sort()].map((value) => ({ value, offset: getOffset(value, now) }))
+}
+
+/** For example "GMT+7". */
+function getOffset(timeZone: string, date: Date) {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone,
+    timeZoneName: "shortOffset",
+  }).formatToParts(date)
+  return parts.find(({ type }) => type === "timeZoneName")?.value ?? ""
+}

@@ -11,7 +11,6 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import type { BotSettings } from "@/lib/bot/settings"
-import { env } from "@/lib/env"
 
 import { BotSwitch } from "./bot-switch"
 
@@ -47,9 +46,6 @@ function getInviteUrl(applicationId: string) {
   const url = new URL("https://discord.com/oauth2/authorize")
   url.searchParams.set("client_id", applicationId)
   url.searchParams.set("scope", "bot applications.commands")
-  if (env.DISCORD_GUILD_ID) {
-    url.searchParams.set("guild_id", env.DISCORD_GUILD_ID)
-  }
   return url.toString()
 }
 

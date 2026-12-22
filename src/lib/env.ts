@@ -18,14 +18,6 @@ const envSchema = z.object({
   ENCRYPTION_KEY: z
     .string("Set a random key of at least 32 characters")
     .min(32, "Set a random key of at least 32 characters"),
-  /**
-   * CTF OPS manages exactly one Discord server, so it is configuration rather
-   * than data. Optional until the Discord integration needs it.
-   */
-  DISCORD_GUILD_ID: z
-    .string()
-    .regex(/^\d{17,20}$/, "Set a Discord server ID (17 to 20 digits)")
-    .optional(),
 })
 
 function loadEnv() {

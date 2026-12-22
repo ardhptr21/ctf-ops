@@ -40,10 +40,16 @@ export class BotRunner {
     return { ...this.#report, latencyMs: this.#latencyMs }
   }
 
+  /** The Discord client, while it can be used. */
+  get onlineClient() {
+    return this.#report.status === "online" ? this.#client : null
+  }
+
   /** Discord.js reports -1 until the first heartbeat, up to 41 seconds in. */
   get #latencyMs() {
-    if (this.#report.status !== "online" || !this.#client) return null
-    const { ping } = this.#client.ws
+    const client = this.onlineClient
+    if (!client) return null
+    const { ping } = client.ws
     return ping >= 0 ? Math.round(ping) : null
   }
 

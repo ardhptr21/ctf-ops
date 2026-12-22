@@ -57,8 +57,18 @@ The bot runs in its own process, separate from the dashboard. `bun run dev` star
 1. Create an application in the [Discord Developer Portal](https://discord.com/developers/applications) and copy its token from the Bot page.
 2. Save the token in the dashboard under **Bot settings**. It is checked with Discord, then stored encrypted.
 3. Use **Add to server** to invite the bot, then turn on the switch.
+4. Choose the Discord server the bot works in, also under **Bot settings**.
 
 The dashboard only writes the settings to the database. The bot process reads them every 2 seconds, connects or disconnects, and reports its status back. If several bot processes start, one runs and the others wait.
+
+## Scheduled messages
+
+Under **Scheduled messages**, choose a channel, a time and a normal message or an embed. Messages can be sent once, daily, weekly or monthly.
+
+- Times use the timezone from **General settings**, `UTC` by default. When it changes, scheduled messages keep their date and time but in the new timezone.
+- The bot process sends the messages, so it has to be running and online. A message that is more than a minute late is marked as missed and not sent.
+- Each run is claimed in the database before it is sent. A crash can lose a message, but never sends it twice.
+- Mentions only notify people when **Allow mentions** is on for that message.
 
 ## Configuration
 
@@ -70,10 +80,9 @@ Variables are validated at startup in `src/lib/env.ts`.
 | `BETTER_AUTH_URL`    | Yes      | Address of the dashboard                          |
 | `BETTER_AUTH_SECRET` | Yes      | Signs session cookies, at least 32 characters     |
 | `ENCRYPTION_KEY`     | Yes      | Encrypts the bot token, at least 32 characters    |
-| `DISCORD_GUILD_ID`   | Not yet  | The one Discord server this app manages           |
 | `POSTGRES_PORT`      | No       | Host port for the dev database, `5432` by default |
 
-CTF OPS serves a single Discord server per installation.
+CTF OPS serves a single Discord server per installation, chosen in the dashboard.
 
 ## Scripts
 
@@ -108,7 +117,7 @@ src/
 ├── config/              # Site and navigation config
 ├── db/                  # Drizzle schema and client
 ├── hooks/
-└── lib/                 # Auth, bot settings, encryption, env and validation
+└── lib/                 # Auth, bot, messages, scheduling, env and validation
 ```
 
 ## Design system

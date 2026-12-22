@@ -5,7 +5,9 @@ import { z } from "zod"
 
 import { requireUser } from "@/lib/auth/session"
 import { lookupBot } from "@/lib/bot/discord"
+import { getServers, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
 import { saveBotToken, setBotEnabled } from "@/lib/bot/settings"
+import { saveGuildId } from "@/lib/settings"
 import { botTokenSchema } from "@/lib/validations/bot"
 
 type ActionResult = { error?: string }
@@ -23,7 +25,7 @@ export async function saveBotTokenAction(
   if (!result.ok) {
     return {
       error:
-        result.reason === "invalid_token"
+        result.error === "invalid_token"
           ? "Discord rejected this token. Reset it in the Developer Portal and paste the new one."
           : "Couldn't reach Discord to check the token. Try again in a moment.",
     }
@@ -32,8 +34,8 @@ export async function saveBotTokenAction(
   try {
     await saveBotToken({
       token,
-      applicationId: result.applicationId,
-      name: result.name,
+      applicationId: result.data.id,
+      name: result.data.bot.username,
     })
   } catch {
     // Don't log the error itself: it can contain the query parameters.
@@ -56,6 +58,19 @@ export async function setBotEnabledAction(
   const updated = await setBotEnabled(enabled.data)
   if (!updated) return { error: "Save a bot token first." }
 
+  refresh()
+  return {}
+}
+
+export async function saveServerAction(input: unknown): Promise<ActionResult> {
+  await requireUser()
+
+  const servers = await getServers()
+  if (!servers.ok) return { error: SERVER_ERROR_MESSAGES[servers.error] }
+  const server = servers.data.find(({ id }) => id === input)
+  if (!server) return { error: "Choose a server the bot was added to." }
+
+  await saveGuildId(server.id)
   refresh()
   return {}
 }

@@ -80,6 +80,11 @@ const STATUSES: Status[] = [
   "online",
   "offline",
   "error",
+  "scheduled",
+  "sending",
+  "sent",
+  "missed",
+  "failed",
 ]
 
 const CHALLENGES = [

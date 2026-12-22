@@ -11,10 +11,14 @@ import {
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { requireUser } from "@/lib/auth/session"
+import { getServers, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
 import { getBotSettings } from "@/lib/bot/settings"
+import { getSettings } from "@/lib/settings"
+import { cn } from "@/lib/utils"
 
 import { AutoRefresh } from "../_components/auto-refresh"
 import { StatusCard } from "../_components/status-card"
+import { ServerForm } from "./_components/server-form"
 import { TokenForm } from "./_components/token-form"
 
 export const metadata: Metadata = {
@@ -41,9 +45,10 @@ async function Settings() {
   const settings = await getBotSettings()
 
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
+    <div className={cn("grid gap-6", settings.hasToken && "lg:grid-cols-2")}>
       <StatusCard settings={settings} />
-      <Card>
+      {settings.hasToken && <ServerCard />}
+      <Card className="col-span-full">
         <CardHeader>
           <CardTitle>
             <h2>Bot token</h2>
@@ -71,12 +76,46 @@ async function Settings() {
   )
 }
 
+async function ServerCard() {
+  const [servers, { guildId }] = await Promise.all([
+    getServers(),
+    getSettings(),
+  ])
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Discord server</h2>
+        </CardTitle>
+        <CardDescription>
+          The bot works in this one server. Messages already scheduled for
+          another server won&apos;t be sent.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {servers.ok ? (
+          <ServerForm
+            serverId={
+              servers.data.find(({ id }) => id === guildId)?.id ?? null
+            }
+            servers={servers.data}
+          />
+        ) : (
+          <p role="status">{SERVER_ERROR_MESSAGES[servers.error]}</p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 function SettingsSkeleton() {
   return (
-    <div role="status" className="flex max-w-2xl flex-col gap-6">
+    <div role="status" className="grid gap-6 lg:grid-cols-2">
       <span className="sr-only">Loading</span>
-      <Skeleton className="h-38 w-full rounded-xl" />
-      <Skeleton className="h-91 w-full rounded-xl" />
+      <Skeleton className="h-64 w-full rounded-xl" />
+      <Skeleton className="h-64 w-full rounded-xl" />
+      <Skeleton className="col-span-full h-91 rounded-xl" />
     </div>
   )
 }

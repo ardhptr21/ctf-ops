@@ -9,6 +9,11 @@ const STATUS = {
   online: { label: "Online", variant: "token", dot: "bg-lime" },
   connecting: { label: "Connecting", variant: "outline", dot: "bg-violet-mid" },
   offline: { label: "Offline", variant: "secondary", dot: "bg-muted-foreground" },
+  scheduled: { label: "Scheduled", variant: "violet", dot: "bg-white" },
+  sending: { label: "Sending", variant: "outline", dot: "bg-violet-mid" },
+  sent: { label: "Sent", variant: "token", dot: "bg-lime" },
+  missed: { label: "Missed", variant: "secondary", dot: "bg-muted-foreground" },
+  failed: { label: "Failed", variant: "destructive", dot: "bg-destructive" },
   error: { label: "Error", variant: "destructive", dot: "bg-destructive" },
 } as const satisfies Record<
   string,
@@ -25,7 +30,7 @@ type StatusBadgeProps = Omit<React.ComponentProps<typeof Badge>, "variant"> & {
   status: Status
 }
 
-/** Status pill for CTF events (live/upcoming/ended/draft) and bot health. */
+/** Status pill for CTF events, the bot and scheduled messages. */
 export function StatusBadge({
   status,
   children,

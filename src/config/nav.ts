@@ -1,4 +1,10 @@
-import { BotIcon, LayoutDashboardIcon, type LucideIcon } from "lucide-react"
+import {
+  BotIcon,
+  CalendarClockIcon,
+  LayoutDashboardIcon,
+  SettingsIcon,
+  type LucideIcon,
+} from "lucide-react"
 
 export type NavItem = {
   title: string
@@ -17,10 +23,22 @@ export const dashboardNav: NavGroup[] = [
     label: "Operations",
     items: [
       { title: "Overview", href: "/dashboard", icon: LayoutDashboardIcon },
+      {
+        title: "Scheduled messages",
+        href: "/dashboard/messages",
+        icon: CalendarClockIcon,
+      },
     ],
   },
   {
     label: "Configuration",
-    items: [{ title: "Bot settings", href: "/dashboard/bot", icon: BotIcon }],
+    items: [
+      { title: "Bot settings", href: "/dashboard/bot", icon: BotIcon },
+      {
+        title: "General settings",
+        href: "/dashboard/settings",
+        icon: SettingsIcon,
+      },
+    ],
   },
 ]

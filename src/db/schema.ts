@@ -4,10 +4,14 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
+  uuid,
 } from "drizzle-orm/pg-core"
+
+import { REPEATS, type MessageValues } from "@/lib/validations/message"
 
 const createdAt = timestamp("created_at", { withTimezone: true })
   .notNull()
@@ -120,3 +124,59 @@ export const bot = pgTable(
   },
   (table) => [check("bot_single_row", sql`${table.id} = 1`)]
 )
+
+/** One row with the settings that apply to the whole installation. */
+export const settings = pgTable(
+  "settings",
+  {
+    id: integer("id").primaryKey().default(1),
+    /** IANA name. Schedules are entered and shown in this timezone. */
+    timezone: text("timezone").notNull().default("UTC"),
+    /** The one Discord server this installation manages. */
+    guildId: text("guild_id"),
+  },
+  (table) => [check("settings_single_row", sql`${table.id} = 1`)]
+)
+
+export const scheduledMessages = pgTable("scheduled_messages", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  createdAt,
+  updatedAt,
+
+  guildId: text("guild_id").notNull(),
+  channelId: text("channel_id").notNull(),
+  // Names from when the message was saved, so lists don't have to ask Discord.
+  channelName: text("channel_name").notNull(),
+  categoryName: text("category_name"),
+
+  /** Can be empty when there is an embed. */
+  content: text("content").notNull(),
+  /** Null for a normal message. */
+  embed: jsonb("embed").$type<NonNullable<MessageValues["embed"]>>(),
+  allowMentions: boolean("allow_mentions").notNull().default(false),
+
+  // Wall-clock schedule. For repeating messages, `date` is the first day it can
+  // be sent.
+  date: text("date").notNull(),
+  time: text("time").notNull(),
+  repeat: text("repeat", { enum: REPEATS }).notNull(),
+  weekdays: integer("weekdays").array().notNull(),
+
+  /** Derived from the schedule and the timezone. Null when nothing is left. */
+  nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+  /** When the last run was due, and how it went. */
+  lastRunAt: timestamp("last_run_at", { withTimezone: true }),
+  lastResult: text("last_result", {
+    enum: ["sending", "sent", "missed", "failed"],
+  }),
+  lastError: text("last_error", {
+    enum: [
+      "channel_not_found",
+      "wrong_server",
+      "missing_permission",
+      "rejected",
+      "interrupted",
+      "unavailable",
+    ],
+  }),
+})
