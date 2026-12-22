@@ -1,0 +1,110 @@
+name: ctf-ops-prod
+
+x-service: &service
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://ctfops:${POSTGRES_PASSWORD:?Set it in .env}@postgres:5432/ctfops
+  BETTER_AUTH_URL: ${BETTER_AUTH_URL:?Set it in .env}
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:?Set it in .env}
+  ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Set it in .env}
+
+services:
+  dashboard:
+    <<: *service
+    image: ctf-ops-dashboard
+    build:
+      context: .
+      target: dashboard
+    environment: *app-env
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-3000}:3000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/api/auth/ok').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      start_interval: 2s
+
+  bot:
+    <<: *service
+    image: ctf-ops-bot
+    build:
+      context: .
+      target: bot
+    environment: *app-env
+    stop_grace_period: 30s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  migrate:
+    <<: *service
+    image: ctf-ops-bot
+    build:
+      context: .
+      target: bot
+    command: ["bun", "db/migrate.js"]
+    restart: "no"
+    environment: *app-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    <<: *service
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: ctfops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set it in .env}
+      POSTGRES_DB: ctfops
+    volumes:
+      # Postgres 18+ keeps its data in a versioned folder below this path.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the first start runs a temporary server without it.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ctfops -d ctfops"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+
+  backup:
+    <<: *service
+    image: postgres:18-alpine
+    command: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: ctfops
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set it in .env}
+      PGDATABASE: ctfops
+      BACKUP_KEEP: ${BACKUP_KEEP:-7}
+    volumes:
+      - ./scripts/backup.sh:/backup.sh:ro
+      - ./backups:/backups
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name '*.dump' -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 5s
+      start_period: 1m
+      start_interval: 2s
+
+volumes:
+  postgres-data:

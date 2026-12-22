@@ -1,6 +1,8 @@
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
+  // Only for Docker: `next start` doesn't support it.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
@@ -11,10 +13,8 @@ const nextConfig: NextConfig = {
       },
     },
   },
-  // The dev server would print server action arguments, such as passwords and
-  // the bot token.
+  // Keeps passwords and the bot token out of the dev server logs.
   logging: { serverFunctions: false },
-  // Dashboard-first app: there is no landing page yet.
   async redirects() {
     return [{ source: "/", destination: "/dashboard", permanent: false }]
   },

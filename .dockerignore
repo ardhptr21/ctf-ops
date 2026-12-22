@@ -1,0 +1,11 @@
+.git
+.next
+node_modules
+backups
+.env*
+*.tsbuildinfo
+next-env.d.ts
+compose.*.yaml
+Dockerfile
+.dockerignore
+*.md
