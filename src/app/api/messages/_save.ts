@@ -12,7 +12,7 @@ import {
 } from "@/lib/attachments"
 import { getCurrentUser } from "@/lib/auth/session"
 import { getChannelGroups, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
-import { env } from "@/lib/env"
+import { isSameOrigin } from "@/lib/http"
 import {
   getMessage,
   saveMessageWithAttachments,
@@ -39,10 +39,7 @@ export async function handleSaveMessage(
   request: Request,
   id: string | null
 ): Promise<Response> {
-  const origin = request.headers.get("origin")
-  if (origin && origin !== new URL(env.BETTER_AUTH_URL).origin) {
-    return fail(403, "Forbidden.")
-  }
+  if (!isSameOrigin(request)) return fail(403, "Forbidden.")
 
   const user = await getCurrentUser()
   if (!user) return fail(401, "Sign in to continue.")

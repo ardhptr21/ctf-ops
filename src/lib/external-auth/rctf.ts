@@ -90,6 +90,7 @@ export async function verifyRctfClient({
         headers: { accept: "application/json" },
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         cache: "no-store",
+        redirect: "error",
       }
     )
   } catch {
@@ -165,6 +166,7 @@ export async function exchangeRctfCode({
       body: JSON.stringify({ clientId, clientSecret, code }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       cache: "no-store",
+      redirect: "error",
     })
   } catch {
     throw new RctfAuthError("unreachable", "Couldn't reach the rCTF server.")
@@ -214,6 +216,7 @@ export async function fetchRctfProfile({
       },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       cache: "no-store",
+      redirect: "error",
     })
   } catch {
     throw new RctfAuthError("unreachable", "Couldn't reach the rCTF server.")

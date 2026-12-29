@@ -34,7 +34,7 @@ const stateSigningKey = Buffer.from(
   )
 )
 
-export type ParticipantSession = {
+type ParticipantSession = {
   id: string
   provider: "rctf"
   externalUserId: string

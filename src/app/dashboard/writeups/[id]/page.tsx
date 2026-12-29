@@ -5,6 +5,7 @@ import { notFound } from "next/navigation"
 import { ExternalLinkIcon, InboxIcon, InfoIcon, PencilIcon } from "lucide-react"
 import { z } from "zod"
 
+import { CopyButton } from "@/components/shared/copy-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -18,6 +19,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { formatFileSize } from "@/lib/attachments"
 import { requireUser } from "@/lib/auth/session"
 import { getExternalAuthSettings } from "@/lib/external-auth/settings"
 import { formatDateTime } from "@/lib/schedule"
@@ -30,7 +32,6 @@ import {
 } from "@/lib/writeups"
 
 import { AutoRefresh } from "../../_components/auto-refresh"
-import { CopyLinkButton } from "../_components/copy-link-button"
 import { FormStateBadge } from "../_components/form-state-badge"
 import { StorageAlert } from "../_components/storage-alert"
 import {
@@ -101,7 +102,13 @@ async function Submissions({ params }: Pick<SubmissionsPageProps, "params">) {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">
-          <CopyLinkButton url={link} />
+          <CopyButton
+            value={link}
+            icon="link"
+            label="Copy link"
+            successMessage="Link copied"
+            errorMessage="Couldn't copy the link."
+          />
           <Button asChild variant="outline">
             <a href={link} target="_blank" rel="noreferrer">
               <ExternalLinkIcon data-icon="inline-start" />
@@ -139,7 +146,7 @@ function groupByTeam(submissions: WriteupSubmission[], timezone: string) {
       team,
       email: email || "–",
       submittedAt: formatDateTime(createdAt, timezone),
-      size: formatSize(fileSize),
+      size: formatFileSize(fileSize),
     }
     const key = externalUserId ? `rctf:${externalUserId}` : team.toLowerCase()
     const group = teams.get(key)
@@ -147,10 +154,4 @@ function groupByTeam(submissions: WriteupSubmission[], timezone: string) {
     else teams.set(key, { key, latest: submission, earlier: [] })
   }
   return [...teams.values()]
-}
-
-function formatSize(bytes: number) {
-  const megabytes = bytes / 1024 / 1024
-  if (megabytes < 0.1) return `${Math.ceil(bytes / 1024)} KB`
-  return `${megabytes.toFixed(1)} MB`
 }

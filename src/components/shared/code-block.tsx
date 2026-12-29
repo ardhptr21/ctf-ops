@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
+import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -28,8 +29,12 @@ export function CodeBlock({
   }, [copied])
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(code)
-    setCopied(true)
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopied(true)
+    } catch {
+      toast.error("Couldn't copy to clipboard.")
+    }
   }
 
   return (

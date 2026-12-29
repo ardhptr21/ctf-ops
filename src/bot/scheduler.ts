@@ -115,6 +115,18 @@ async function send(
 ): Promise<SendError | null> {
   if (message.guildId !== guildId) return "wrong_server"
 
+  let channel
+  try {
+    channel = await client.channels.fetch(message.channelId)
+  } catch (error) {
+    console.error(
+      "Could not fetch channel for a scheduled message:",
+      error instanceof Error ? error.message : "unknown error"
+    )
+    return toSendError(error)
+  }
+  if (!channel?.isSendable()) return "channel_not_found"
+
   const attachments = await db
     .select()
     .from(scheduledMessageAttachments)
@@ -141,8 +153,6 @@ async function send(
   }
 
   try {
-    const channel = await client.channels.fetch(message.channelId)
-    if (!channel?.isSendable()) return "channel_not_found"
     await channel.send(toDiscordMessage(message, files))
     return null
   } catch (error) {

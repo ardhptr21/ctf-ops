@@ -63,16 +63,28 @@ export function isTimeZone(value: string) {
   }
 }
 
+const dateTimeFormatters = new Map<string, Intl.DateTimeFormat>()
+const offsetFormatters = new Map<string, Intl.DateTimeFormat>()
+
+function getDateTimeFormatter(timeZone: string) {
+  let formatter = dateTimeFormatters.get(timeZone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    })
+    dateTimeFormatters.set(timeZone, formatter)
+  }
+  return formatter
+}
+
 export function formatDateTime(date: Date, timeZone: string) {
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date)
+  return getDateTimeFormatter(timeZone).format(date)
 }
 
 /** The moment a wall-clock date and time stand for in a timezone. */
@@ -109,9 +121,14 @@ export function listTimeZones(current: string): TimeZoneOption[] {
 }
 
 function getOffset(timeZone: string, date: Date) {
-  const parts = new Intl.DateTimeFormat("en", {
-    timeZone,
-    timeZoneName: "shortOffset",
-  }).formatToParts(date)
+  let formatter = offsetFormatters.get(timeZone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en", {
+      timeZone,
+      timeZoneName: "shortOffset",
+    })
+    offsetFormatters.set(timeZone, formatter)
+  }
+  const parts = formatter.formatToParts(date)
   return parts.find(({ type }) => type === "timeZoneName")?.value ?? ""
 }

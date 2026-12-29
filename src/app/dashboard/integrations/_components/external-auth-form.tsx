@@ -5,7 +5,6 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import {
   CircleAlertIcon,
   CircleCheckIcon,
-  CopyIcon,
   ExternalLinkIcon,
   InfoIcon,
   LogOutIcon,
@@ -15,6 +14,8 @@ import {
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
 
+import { ConfirmButton } from "@/components/shared/confirm-button"
+import { CopyButton } from "@/components/shared/copy-button"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { TextField } from "@/components/shared/text-field"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -26,16 +27,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
 import {
   Field,
   FieldContent,
@@ -72,8 +63,6 @@ export function ExternalAuthCard({
     React.useState<TestConnectionResult | null>(null)
   const [isTesting, startTest] = React.useTransition()
   const [isRevoking, startRevoke] = React.useTransition()
-  const [isClearing, startClear] = React.useTransition()
-  const [clearOpen, setClearOpen] = React.useState(false)
 
   const resolver = React.useMemo(
     () => zodResolver(createExternalAuthSchema(settings.hasSecret)),
@@ -98,15 +87,6 @@ export function ExternalAuthCard({
     },
   })
 
-  async function copyCallbackUrl() {
-    try {
-      await navigator.clipboard.writeText(callbackUrl)
-      toast.success("Callback URL copied")
-    } catch {
-      toast.error("Couldn't copy the callback URL.")
-    }
-  }
-
   function handleTestConnection() {
     setTestResult(null)
     startTest(async () => {
@@ -123,19 +103,15 @@ export function ExternalAuthCard({
     })
   }
 
-  function handleClearConfig() {
-    startClear(async () => {
-      await clearExternalAuthAction()
-      reset({
-        baseUrl: "",
-        clientId: "",
-        clientSecret: "",
-        enabled: false,
-      })
-      setTestResult(null)
-      setClearOpen(false)
-      toast.success("External Auth configuration removed")
+  async function handleClearConfig() {
+    await clearExternalAuthAction()
+    reset({
+      baseUrl: "",
+      clientId: "",
+      clientSecret: "",
+      enabled: false,
     })
+    setTestResult(null)
   }
 
   const badgeStatus = !settings.isConfigured
@@ -176,14 +152,13 @@ export function ExternalAuthCard({
             <div className="min-w-0 flex-1 rounded-md border bg-background px-3 py-2 font-mono text-sm break-all">
               {callbackUrl}
             </div>
-            <Button
-              type="button"
+            <CopyButton
+              value={callbackUrl}
               variant="outline"
-              onClick={copyCallbackUrl}
-            >
-              <CopyIcon data-icon="inline-start" />
-              Copy
-            </Button>
+              label="Copy"
+              successMessage="Callback URL copied"
+              errorMessage="Couldn't copy the callback URL."
+            />
           </div>
           <FieldDescription>Use as the redirect URI in rCTF.</FieldDescription>
         </Field>
@@ -273,10 +248,10 @@ export function ExternalAuthCard({
             {testResult && (
               <Alert
                 role="status"
-                className={
+                variant={
                   testResult.ok && testResult.redirectUriMatches
-                    ? undefined
-                    : "border-destructive bg-destructive/15"
+                    ? "default"
+                    : "destructive"
                 }
               >
                 {testResult.ok && testResult.redirectUriMatches ? (
@@ -348,35 +323,20 @@ export function ExternalAuthCard({
                   {isRevoking ? "Signing out…" : "Sign out all participants"}
                 </Button>
               )}
-              <Dialog open={clearOpen} onOpenChange={setClearOpen}>
-                <DialogTrigger asChild>
+              <ConfirmButton
+                trigger={
                   <Button type="button" variant="outline" size="sm">
                     <Trash2Icon data-icon="inline-start" />
                     Remove
                   </Button>
-                </DialogTrigger>
-                <DialogContent>
-                  <DialogHeader>
-                    <DialogTitle>Remove rCTF External Auth?</DialogTitle>
-                    <DialogDescription>
-                      Deletes the saved credentials and signs out all
-                      participants.
-                    </DialogDescription>
-                  </DialogHeader>
-                  <DialogFooter>
-                    <DialogClose asChild>
-                      <Button variant="outline">Cancel</Button>
-                    </DialogClose>
-                    <Button
-                      variant="destructive"
-                      disabled={isClearing}
-                      onClick={handleClearConfig}
-                    >
-                      {isClearing ? "Removing…" : "Remove"}
-                    </Button>
-                  </DialogFooter>
-                </DialogContent>
-              </Dialog>
+                }
+                title="Remove rCTF External Auth?"
+                description="Deletes the saved credentials and signs out all participants."
+                confirmLabel="Remove"
+                pendingLabel="Removing…"
+                successMessage="External Auth configuration removed"
+                action={handleClearConfig}
+              />
             </div>
           </div>
         )}

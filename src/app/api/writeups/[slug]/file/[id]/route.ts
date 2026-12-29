@@ -1,7 +1,8 @@
-import { notFound, redirect } from "next/navigation"
+import { notFound } from "next/navigation"
 import { z } from "zod"
 
 import { getParticipantSession } from "@/lib/external-auth/session"
+import { redirectNoStore } from "@/lib/http"
 import { getFormBySlug, getParticipantSubmissionLink } from "@/lib/writeups"
 
 /** Lets a signed-in participant open their own submitted PDF via a temporary link. */
@@ -31,5 +32,5 @@ export async function GET(
     : null
   if (!link) notFound()
 
-  redirect(link)
+  return redirectNoStore(link)
 }

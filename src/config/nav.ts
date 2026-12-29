@@ -9,7 +9,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 
-export type NavItem = {
+type NavItem = {
   title: string
   href: string
   icon: LucideIcon

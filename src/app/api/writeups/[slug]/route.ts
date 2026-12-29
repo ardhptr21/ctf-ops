@@ -1,9 +1,9 @@
 import { getIP } from "better-auth/api"
 
 import { auth } from "@/lib/auth"
-import { env } from "@/lib/env"
 import { getParticipantSession } from "@/lib/external-auth/session"
 import { getExternalAuthSettings } from "@/lib/external-auth/settings"
+import { isSameOrigin } from "@/lib/http"
 import { PdfError } from "@/lib/pdf"
 import { allowAttempt } from "@/lib/rate-limit"
 import { submissionSchema } from "@/lib/validations/writeup"
@@ -42,10 +42,7 @@ export async function POST(
     externalUserId: string | null
   }
   if (form.requireAuth) {
-    const origin = request.headers.get("origin")
-    if (origin && origin !== new URL(env.BETTER_AUTH_URL).origin) {
-      return fail(403, "Forbidden.")
-    }
+    if (!isSameOrigin(request)) return fail(403, "Forbidden.")
 
     const [externalAuth, participant] = await Promise.all([
       getExternalAuthSettings(),
@@ -75,6 +72,14 @@ export async function POST(
   const ip = getIP(request, auth.options) ?? "unknown"
   if (!allowAttempt(`writeup:${ip}`, MAX_ATTEMPTS, ATTEMPTS_WINDOW_MS)) {
     return fail(429, "Too many uploads. Wait 10 minutes, then try again.")
+  }
+
+  const contentLength = Number(request.headers.get("content-length"))
+  if (
+    Number.isFinite(contentLength) &&
+    contentLength > form.maxFileMb * 1024 * 1024
+  ) {
+    return fail(413, `The file is larger than ${form.maxFileMb} MB.`)
   }
 
   try {

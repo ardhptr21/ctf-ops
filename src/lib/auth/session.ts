@@ -6,7 +6,7 @@ import { redirect } from "next/navigation"
 
 import { auth } from "@/lib/auth"
 
-export type CurrentUser = {
+type CurrentUser = {
   id: string
   name: string
   email: string

@@ -1,5 +1,6 @@
 import "server-only"
 
+import { cache } from "react"
 import { eq } from "drizzle-orm"
 
 import { db } from "@/db"
@@ -37,7 +38,7 @@ const TEXT = 0
 const CATEGORY = 4
 const ANNOUNCEMENT = 5
 
-async function getToken() {
+const getToken = cache(async () => {
   const [row] = await db
     .select({ tokenEncrypted: bot.tokenEncrypted })
     .from(bot)
@@ -49,7 +50,7 @@ async function getToken() {
     // ENCRYPTION_KEY changed, so the token has to be saved again.
     return null
   }
-}
+})
 
 const SERVERS_CACHE_MS = 30_000
 let serversCache: { token: string; expiresAt: number; servers: Server[] } | null =
@@ -81,19 +82,29 @@ export async function getChannelGroups(): Promise<
   if (!result.ok) return result
 
   const sorted = result.data.sort((a, b) => a.position - b.position)
-  const channels = sorted.filter(({ type }) =>
-    [TEXT, ANNOUNCEMENT].includes(type)
-  )
-  const categories = sorted.filter(({ type }) => type === CATEGORY)
-  const groups = [null, ...categories].map((category) => ({
-    category: category && { id: category.id, name: category.name },
-    channels: channels
-      .filter(({ parent_id }) => (parent_id ?? null) === (category?.id ?? null))
-      .map(({ id, name }) => ({ id, name })),
-  }))
+  const channelsByParent = new Map<string | null, Channel[]>()
+  const categories: { id: string; name: string }[] = []
+
+  for (const item of sorted) {
+    if (item.type === TEXT || item.type === ANNOUNCEMENT) {
+      const parentKey = item.parent_id ?? null
+      const bucket = channelsByParent.get(parentKey)
+      const channel = { id: item.id, name: item.name }
+      if (bucket) bucket.push(channel)
+      else channelsByParent.set(parentKey, [channel])
+    } else if (item.type === CATEGORY) {
+      categories.push({ id: item.id, name: item.name })
+    }
+  }
+
+  const groups: ChannelGroup[] = []
+  for (const category of [null, ...categories]) {
+    const channels = channelsByParent.get(category?.id ?? null)
+    if (channels?.length) groups.push({ category, channels })
+  }
   return {
     ok: true,
-    data: { guildId, groups: groups.filter((group) => group.channels.length) },
+    data: { guildId, groups },
   }
 }
 

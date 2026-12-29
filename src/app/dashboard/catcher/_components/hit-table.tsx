@@ -3,6 +3,7 @@
 import * as React from "react"
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 
+import { CodeBlock } from "@/components/shared/code-block"
 import { DeleteButton } from "@/components/shared/delete-button"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -18,7 +19,7 @@ import {
 
 import { deleteCatcherHitAction } from "../actions"
 
-export type HitRowData = {
+type HitRowData = {
   id: string
   time: string
   method: string
@@ -104,8 +105,8 @@ function HitRow({ hit }: { hit: HitRowData }) {
             {hit.method}
           </Badge>
         </TableCell>
-        <TableCell className="font-mono text-xs">{hit.ip}</TableCell>
-        <TableCell className="max-w-64 truncate font-mono text-xs">
+        <TableCell className="font-mono text-sm">{hit.ip}</TableCell>
+        <TableCell className="max-w-64 truncate font-mono text-sm">
           {target}
         </TableCell>
         <TableCell className="max-w-72 truncate text-muted-foreground">
@@ -133,7 +134,7 @@ function HitRow({ hit }: { hit: HitRowData }) {
                   <span className="type-micro-cap text-muted-foreground">
                     Request target
                   </span>
-                  <div className="rounded-md border bg-background px-3 py-2 font-mono text-xs break-all">
+                  <div className="rounded-md border bg-background px-3 py-2 font-mono text-sm break-all">
                     {hit.method} {target}
                   </div>
                 </div>
@@ -141,7 +142,7 @@ function HitRow({ hit }: { hit: HitRowData }) {
                   <span className="type-micro-cap text-muted-foreground">
                     User-Agent
                   </span>
-                  <div className="rounded-md border bg-background px-3 py-2 font-mono text-xs break-all">
+                  <div className="rounded-md border bg-background px-3 py-2 font-mono text-sm break-all">
                     {hit.userAgent || "–"}
                   </div>
                 </div>
@@ -152,7 +153,7 @@ function HitRow({ hit }: { hit: HitRowData }) {
                   <span className="type-micro-cap text-muted-foreground">
                     Query parameters
                   </span>
-                  <div className="rounded-md border bg-background p-3 font-mono text-xs">
+                  <div className="rounded-md border bg-background p-3 font-mono text-sm">
                     <dl className="grid gap-1.5 sm:grid-cols-[auto_1fr] sm:gap-x-4">
                       {queryEntries.map(([key, value], index) => (
                         <React.Fragment key={`${key}-${index}`}>
@@ -174,11 +175,11 @@ function HitRow({ hit }: { hit: HitRowData }) {
                   Headers ({headerEntries.length})
                 </span>
                 {headerEntries.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-sm text-muted-foreground">
                     No headers recorded.
                   </p>
                 ) : (
-                  <div className="max-h-56 overflow-y-auto rounded-md border bg-background p-3 font-mono text-xs">
+                  <div className="max-h-56 overflow-y-auto rounded-md border bg-background p-3 font-mono text-sm">
                     <dl className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-4">
                       {headerEntries.map(([key, value]) => (
                         <React.Fragment key={key}>
@@ -205,11 +206,12 @@ function HitRow({ hit }: { hit: HitRowData }) {
                   )}
                 </div>
                 {hit.body ? (
-                  <pre className="max-h-64 overflow-auto rounded-md border bg-night p-3 font-mono text-xs whitespace-pre-wrap break-all text-white">
-                    <code>{hit.body}</code>
-                  </pre>
+                  <CodeBlock
+                    code={hit.body}
+                    className="[&_pre]:max-h-64 [&_pre]:overflow-auto [&_pre]:text-sm [&_pre]:whitespace-pre-wrap [&_pre]:break-all"
+                  />
                 ) : (
-                  <p className="text-xs text-muted-foreground">Empty body.</p>
+                  <p className="text-sm text-muted-foreground">Empty body.</p>
                 )}
               </div>
             </div>

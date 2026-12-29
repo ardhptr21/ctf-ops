@@ -3,7 +3,7 @@ import { getIP } from "better-auth/api"
 import { auth } from "@/lib/auth"
 import { getCatcherByToken, recordCatcherHit } from "@/lib/catcher"
 import { allowAttempt } from "@/lib/rate-limit"
-import { MAX_HIT_BODY_BYTES } from "@/lib/validations/catcher"
+import { isNullBodyStatus, MAX_HIT_BODY_BYTES } from "@/lib/validations/catcher"
 
 // Per-trap, per-IP write limit so a looping agent can't flood Postgres.
 const MAX_HITS_PER_WINDOW = 60
@@ -20,8 +20,6 @@ const BLOCKED_HEADERS = new Set([
   "authorization",
   "proxy-authorization",
 ])
-
-const NULL_BODY_STATUSES = new Set([204, 205, 304])
 
 type CatcherRouteContext = RouteContext<"/c/[...slug]">
 
@@ -77,7 +75,7 @@ async function handleCatcher(request: Request, { params }: CatcherRouteContext) 
   }
 
   const isNullBody =
-    request.method === "HEAD" || NULL_BODY_STATUSES.has(catcher.responseStatus)
+    request.method === "HEAD" || isNullBodyStatus(catcher.responseStatus)
   return new Response(isNullBody ? null : catcher.responseBody, {
     status: catcher.responseStatus,
     headers: {

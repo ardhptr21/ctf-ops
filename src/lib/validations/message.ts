@@ -68,6 +68,4 @@ export function createMessageSchema(attachmentCount = 0) {
   )
 }
 
-export const messageSchema = createMessageSchema(0)
-
 export type MessageValues = z.infer<typeof messageBaseSchema>

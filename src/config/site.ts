@@ -4,5 +4,3 @@ export const siteConfig = {
   description:
     "Dashboard for configuring and operating the CTF OPS Discord bot.",
 } as const
-
-export type SiteConfig = typeof siteConfig

@@ -21,7 +21,7 @@ export type ScheduledMessageWithAttachments = ScheduledMessage & {
   attachments: ScheduledMessageAttachment[]
 }
 
-export type MessageData = MessageValues & {
+type MessageData = MessageValues & {
   guildId: string
   channelName: string
   categoryName: string | null
@@ -131,15 +131,24 @@ export async function saveMessageWithAttachments({
 
   const uploadedKeys: string[] = []
   try {
-    for (const item of prepared) {
-      const key = getAttachmentKey(messageId, item.id)
-      await uploadFile(
-        key,
-        item.file.stream() as AsyncIterable<Uint8Array>,
-        item.contentType
-      )
-      uploadedKeys.push(key)
+    const uploadResults = await Promise.allSettled(
+      prepared.map(async (item) => {
+        const key = getAttachmentKey(messageId, item.id)
+        await uploadFile(
+          key,
+          item.file.stream() as AsyncIterable<Uint8Array>,
+          item.contentType
+        )
+        return key
+      })
+    )
+    for (const result of uploadResults) {
+      if (result.status === "fulfilled") uploadedKeys.push(result.value)
     }
+    const firstFailure = uploadResults.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected"
+    )
+    if (firstFailure) throw firstFailure.reason
 
     const saved = await db.transaction(async (tx) => {
       if (id === null) {

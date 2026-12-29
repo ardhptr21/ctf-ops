@@ -28,7 +28,10 @@ export function DiscordMarkdown({
   timezone,
 }: DiscordMarkdownProps) {
   // "extended" includes [text](link), which bots can use in every message.
-  const nodes = parse(markBullets(children), "extended") as MarkdownNode[]
+  const nodes = React.useMemo(
+    () => parse(markBullets(children), "extended") as MarkdownNode[],
+    [children]
+  )
 
   function render(content: MarkdownNode["content"]): React.ReactNode {
     if (!Array.isArray(content)) return content
@@ -133,14 +136,21 @@ function markBullets(text: string) {
     .join("")
 }
 
+const timestampFormatters = new Map<string, Intl.DateTimeFormat>()
+
 function formatTimestamp(timestamp: string | undefined, timeZone: string) {
   const date = new Date(Number(timestamp) * 1000)
   if (Number.isNaN(date.getTime())) return "Invalid date"
-  return new Intl.DateTimeFormat("en-GB", {
-    timeZone,
-    dateStyle: "long",
-    timeStyle: "short",
-  }).format(date)
+  let formatter = timestampFormatters.get(timeZone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-GB", {
+      timeZone,
+      dateStyle: "long",
+      timeStyle: "short",
+    })
+    timestampFormatters.set(timeZone, formatter)
+  }
+  return formatter.format(date)
 }
 
 function Mention({ children }: { children: React.ReactNode }) {

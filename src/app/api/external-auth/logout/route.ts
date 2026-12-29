@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server"
 
-import { env } from "@/lib/env"
+import { isSameOrigin } from "@/lib/http"
 import {
   isSecureCookie,
   PARTICIPANT_COOKIE_NAME,
@@ -8,8 +8,7 @@ import {
 } from "@/lib/external-auth/session"
 
 export async function POST(request: NextRequest) {
-  const origin = request.headers.get("origin")
-  if (origin && origin !== new URL(env.BETTER_AUTH_URL).origin) {
+  if (!isSameOrigin(request)) {
     return NextResponse.json({ ok: false, error: "Forbidden." }, { status: 403 })
   }
 

@@ -525,7 +525,7 @@ export function MessageForm({
                           <div className="truncate font-medium">
                             {item.fileName}
                           </div>
-                          <div className="text-xs text-muted-foreground">
+                          <div className="type-caption text-muted-foreground">
                             {formatFileSize(item.fileSize)}
                           </div>
                         </div>

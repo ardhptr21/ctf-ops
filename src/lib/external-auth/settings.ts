@@ -18,7 +18,7 @@ export type ExternalAuthSettings = {
   activeSessions: number
 }
 
-export type ExternalAuthCredentials = {
+type ExternalAuthCredentials = {
   enabled: boolean
   baseUrl: string
   clientId: string

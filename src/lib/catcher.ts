@@ -10,9 +10,8 @@ import { env } from "@/lib/env"
 import type { CatcherValues } from "@/lib/validations/catcher"
 
 export type Catcher = typeof catchers.$inferSelect
-export type CatcherHit = typeof catcherHits.$inferSelect
 
-export type CatcherListItem = {
+type CatcherListItem = {
   id: string
   name: string
   token: string

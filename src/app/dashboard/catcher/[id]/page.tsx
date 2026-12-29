@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import { z } from "zod"
 
+import { CopyButton } from "@/components/shared/copy-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
 import { StatCard } from "@/components/shared/stat-card"
@@ -38,7 +39,6 @@ import { getSettings } from "@/lib/settings"
 import { AutoRefresh } from "../../_components/auto-refresh"
 import { CatcherToggle } from "../_components/catcher-toggle"
 import { ClearHitsButton } from "../_components/clear-hits-button"
-import { CopyUrlButton } from "../_components/copy-url-button"
 import { HitTable } from "../_components/hit-table"
 
 export const metadata: Metadata = {
@@ -108,7 +108,13 @@ async function CatcherDetail({
             {url}
           </div>
           <div className="flex flex-wrap gap-3">
-            <CopyUrlButton url={url} />
+            <CopyButton
+              value={url}
+              icon="link"
+              label="Copy URL"
+              successMessage="Catcher URL copied"
+              errorMessage="Couldn't copy the URL."
+            />
             <CatcherToggle id={catcher.id} enabled={catcher.enabled} />
             <Button asChild variant="outline">
               <Link href={`/dashboard/catcher/${catcher.id}/edit`}>
@@ -145,7 +151,7 @@ async function CatcherDetail({
           label={`Last hit (${timezone})`}
           value={
             stats.lastHitAt ? (
-              <span className="text-xl font-semibold">
+              <span className="type-heading-sm">
                 {formatDateTime(stats.lastHitAt, timezone)}
               </span>
             ) : (

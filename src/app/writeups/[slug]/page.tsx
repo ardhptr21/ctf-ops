@@ -152,7 +152,7 @@ async function Writeup({ params }: Pick<WriteupPageProps, "params">) {
                     {participant.teamName}
                   </div>
                   {participant.email && (
-                    <div className="truncate text-xs text-muted-foreground">
+                    <div className="truncate type-caption text-muted-foreground">
                       {participant.email}
                     </div>
                   )}
@@ -220,7 +220,7 @@ function SubmissionHistory({
     <div className="flex flex-col gap-3 border-t pt-5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">Submission history</h2>
-        <span className="text-xs text-muted-foreground">
+        <span className="type-caption text-muted-foreground">
           {history.length} of {maxVersions}{" "}
           {maxVersions === 1 ? "version" : "versions"}
         </span>
@@ -248,7 +248,7 @@ function SubmissionHistory({
                     </span>
                     {index === 0 && <Badge variant="token">Latest</Badge>}
                   </div>
-                  <div className="text-xs text-muted-foreground">
+                  <div className="type-caption text-muted-foreground">
                     {formatFileSize(item.fileSize)}
                   </div>
                 </div>

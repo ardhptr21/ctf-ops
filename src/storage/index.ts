@@ -47,16 +47,21 @@ export async function deleteFile(key: string) {
   await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))
 }
 
+function sanitizeDispositionName(fileName: string) {
+  return fileName.replace(/[^a-zA-Z0-9._-]/g, "_") || "file"
+}
+
 /** A temporary link that opens the PDF in the browser. */
 export function getPdfLink(key: string, fileName: string) {
   const { client, bucket } = getStorage()
+  const safeName = sanitizeDispositionName(fileName)
   return getSignedUrl(
     client,
     new GetObjectCommand({
       Bucket: bucket,
       Key: key,
       ResponseContentType: "application/pdf",
-      ResponseContentDisposition: `inline; filename="${fileName}"`,
+      ResponseContentDisposition: `inline; filename="${safeName}"`,
     }),
     { expiresIn: LINK_EXPIRES_IN_SECONDS }
   )
@@ -70,7 +75,7 @@ export function getFileLink(
 ) {
   const { client, bucket } = getStorage()
   const isInline = isPreviewableImage(contentType)
-  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_") || "file"
+  const safeName = sanitizeDispositionName(fileName)
   return getSignedUrl(
     client,
     new GetObjectCommand({

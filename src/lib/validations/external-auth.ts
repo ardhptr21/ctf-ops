@@ -41,7 +41,5 @@ export function createExternalAuthSchema(hasSecret: boolean) {
   })
 }
 
-export const externalAuthSchema = createExternalAuthSchema(false)
-
 export type ExternalAuthFormValues = z.input<typeof baseSchema>
 export type ExternalAuthValues = z.output<typeof baseSchema>

@@ -10,7 +10,13 @@ export const CATCHER_STATUS_PRESETS = [
   { value: 500, label: "500 Server Error" },
 ] as const
 
-export const MAX_RESPONSE_BODY_BYTES = 16 * 1024
+const NULL_BODY_STATUSES = new Set([204, 205, 304])
+
+export function isNullBodyStatus(status: number) {
+  return NULL_BODY_STATUSES.has(status)
+}
+
+const MAX_RESPONSE_BODY_BYTES = 16 * 1024
 export const MAX_HIT_BODY_BYTES = 8 * 1024
 
 export const catcherSchema = z
@@ -45,9 +51,7 @@ export const catcherSchema = z
     ({ responseStatus, responseContentType, responseBody }, context) => {
       if (
         responseContentType === "application/json" &&
-        responseStatus !== 204 &&
-        responseStatus !== 205 &&
-        responseStatus !== 304 &&
+        !isNullBodyStatus(responseStatus) &&
         responseBody.trim()
       ) {
         try {

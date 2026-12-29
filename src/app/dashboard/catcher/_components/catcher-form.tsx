@@ -36,6 +36,7 @@ import {
   CATCHER_CONTENT_TYPES,
   CATCHER_STATUS_PRESETS,
   catcherSchema,
+  isNullBodyStatus,
   type CatcherValues,
 } from "@/lib/validations/catcher"
 
@@ -48,8 +49,6 @@ const CONTENT_TYPE_LABELS: Record<
   "text/plain": "Plain text (text/plain)",
   "application/json": "JSON (application/json)",
 }
-
-const NULL_BODY_STATUSES = new Set([204, 205, 304])
 
 type CatcherFormProps = {
   id?: string
@@ -74,7 +73,7 @@ export function CatcherForm({ id, defaultValues, urlPrefix }: CatcherFormProps) 
     control,
     name: ["token", "responseStatus", "responseContentType"],
   })
-  const isNoBody = NULL_BODY_STATUSES.has(responseStatus)
+  const isNoBody = isNullBodyStatus(responseStatus)
 
   function regenerateToken() {
     const bytes = new Uint8Array(8)

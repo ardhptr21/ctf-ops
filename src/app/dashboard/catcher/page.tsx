@@ -3,6 +3,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { PencilIcon, PlusIcon, RadarIcon } from "lucide-react"
 
+import { CopyButton } from "@/components/shared/copy-button"
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
@@ -24,7 +25,6 @@ import { formatDateTime } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
 
 import { AutoRefresh } from "../_components/auto-refresh"
-import { CopyUrlButton } from "./_components/copy-url-button"
 import { deleteCatcherAction } from "./actions"
 
 export const metadata: Metadata = {
@@ -105,14 +105,14 @@ async function Catchers() {
                       >
                         {name}
                       </Link>
-                      <div className="truncate font-mono text-xs text-muted-foreground">
+                      <div className="truncate font-mono text-muted-foreground">
                         /c/{token}
                       </div>
                     </TableCell>
                     <TableCell>
                       <StatusBadge status={enabled ? "active" : "paused"} />
                     </TableCell>
-                    <TableCell className="font-mono text-xs">
+                    <TableCell className="font-mono">
                       {responseStatus}
                     </TableCell>
                     <TableCell className="tabular-nums">{hits}</TableCell>
@@ -122,10 +122,12 @@ async function Catchers() {
                     </TableCell>
                     <TableCell className="pr-5">
                       <div className="flex justify-end gap-1">
-                        <CopyUrlButton
-                          url={getCatcherUrl(token)}
+                        <CopyButton
+                          value={getCatcherUrl(token)}
                           compact
                           label={`Copy URL for "${name}"`}
+                          successMessage="Catcher URL copied"
+                          errorMessage="Couldn't copy the URL."
                         />
                         <Button asChild variant="ghost" size="icon-sm">
                           <Link

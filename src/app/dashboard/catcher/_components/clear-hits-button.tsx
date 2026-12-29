@@ -1,20 +1,9 @@
 "use client"
 
-import * as React from "react"
 import { Trash2Icon } from "lucide-react"
-import { toast } from "sonner"
 
+import { ConfirmButton } from "@/components/shared/confirm-button"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
 
 import { clearCatcherHitsAction } from "../actions"
 
@@ -29,47 +18,22 @@ export function ClearHitsButton({
   catcherName,
   hitCount,
 }: ClearHitsButtonProps) {
-  const [open, setOpen] = React.useState(false)
-  const [isPending, startTransition] = React.useTransition()
-
-  function handleClear() {
-    startTransition(async () => {
-      await clearCatcherHitsAction(catcherId)
-      setOpen(false)
-      toast.success("Hits cleared")
-    })
-  }
+  const count = hitCount === 1 ? "1 logged hit" : `${hitCount} logged hits`
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
+    <ConfirmButton
+      trigger={
         <Button type="button" variant="outline" disabled={hitCount === 0}>
           <Trash2Icon data-icon="inline-start" />
           Clear hits
         </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Clear all hits?</DialogTitle>
-          <DialogDescription className="wrap-anywhere">
-            All {hitCount === 1 ? "1 logged hit" : `${hitCount} logged hits`}{" "}
-            for &ldquo;{catcherName}&rdquo; will be deleted. The trap URL stays
-            active.
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
-          <Button
-            variant="destructive"
-            disabled={isPending}
-            onClick={handleClear}
-          >
-            {isPending ? "Clearing…" : "Clear hits"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      }
+      title="Clear all hits?"
+      description={`All ${count} for "${catcherName}" will be deleted. The trap URL stays active.`}
+      confirmLabel="Clear hits"
+      pendingLabel="Clearing…"
+      successMessage="Hits cleared"
+      action={() => clearCatcherHitsAction(catcherId)}
+    />
   )
 }

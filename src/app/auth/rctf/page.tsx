@@ -92,7 +92,7 @@ async function RctfAuthContent({ searchParams }: RctfAuthPageProps) {
 
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
             <dt className="text-muted-foreground">rCTF ID</dt>
-            <dd className="font-mono text-xs break-all">
+            <dd className="font-mono text-sm break-all">
               {session.externalUserId}
             </dd>
             {session.division && (
@@ -127,7 +127,7 @@ async function RctfAuthContent({ searchParams }: RctfAuthPageProps) {
       </CardHeader>
       <CardContent className="flex flex-col gap-5">
         {errorMessage && (
-          <Alert role="alert" className="border-destructive bg-destructive/15">
+          <Alert role="alert" variant="destructive">
             <CircleAlertIcon aria-hidden />
             <AlertTitle>Couldn&apos;t sign in</AlertTitle>
             <AlertDescription>{errorMessage}</AlertDescription>

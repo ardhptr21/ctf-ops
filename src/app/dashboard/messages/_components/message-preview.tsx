@@ -99,7 +99,7 @@ export function MessagePreview({
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-x-2">
               <span className="font-semibold">{botName}</span>
-              <Badge variant="violet" className="h-4 px-1 py-0 text-[10px]">
+              <Badge variant="violet" className="h-4 px-1 py-0 type-micro-cap">
                 APP
               </Badge>
               <span className="text-xs text-muted-foreground">

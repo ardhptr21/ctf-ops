@@ -1,12 +1,13 @@
 import "server-only"
 
+import { cache } from "react"
 import { and, eq, isNotNull, sql } from "drizzle-orm"
 
 import { db } from "@/db"
 import { bot } from "@/db/schema"
 import { encrypt } from "@/lib/crypto"
 
-export type BotState =
+type BotState =
   | "offline"
   | "connecting"
   | "online"
@@ -25,7 +26,7 @@ export type BotSettings = {
 }
 
 /** Never includes the token, not even encrypted. */
-export async function getBotSettings(): Promise<BotSettings> {
+export const getBotSettings = cache(async (): Promise<BotSettings> => {
   const [row] = await db
     .select({
       hasToken: sql<boolean>`${bot.tokenEncrypted} is not null`,
@@ -70,7 +71,7 @@ export async function getBotSettings(): Promise<BotSettings> {
   if (row.enabled) return { ...settings, state: "connecting", error: null }
   const isStopping = status === "online" || status === "connecting"
   return { ...settings, state: isStopping ? "stopping" : "offline", error: null }
-}
+})
 
 export async function saveBotToken(values: {
   token: string

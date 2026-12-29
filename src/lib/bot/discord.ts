@@ -5,7 +5,7 @@ import { z } from "zod"
 const API_URL = "https://discord.com/api/v10"
 
 export type DiscordError = "invalid_token" | "not_found" | "unavailable"
-export type DiscordResult<T> =
+type DiscordResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: DiscordError }
 
@@ -61,7 +61,11 @@ const channelsSchema = z.array(
 )
 
 export function listChannels(token: string, guildId: string) {
-  return getFromDiscord(token, `/guilds/${guildId}/channels`, channelsSchema)
+  return getFromDiscord(
+    token,
+    `/guilds/${encodeURIComponent(guildId)}/channels`,
+    channelsSchema
+  )
 }
 
 const rolesSchema = z.array(
@@ -74,5 +78,9 @@ const rolesSchema = z.array(
 )
 
 export function listRoles(token: string, guildId: string) {
-  return getFromDiscord(token, `/guilds/${guildId}/roles`, rolesSchema)
+  return getFromDiscord(
+    token,
+    `/guilds/${encodeURIComponent(guildId)}/roles`,
+    rolesSchema
+  )
 }

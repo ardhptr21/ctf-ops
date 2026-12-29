@@ -10,5 +10,3 @@ export const botTokenSchema = z.object({
       "This isn't a bot token. A bot token has three parts separated by dots."
     ),
 })
-
-export type BotTokenValues = z.infer<typeof botTokenSchema>

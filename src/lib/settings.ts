@@ -1,18 +1,19 @@
 import "server-only"
 
+import { cache } from "react"
 import { eq, isNotNull } from "drizzle-orm"
 
 import { db } from "@/db"
 import { scheduledMessages, settings } from "@/db/schema"
 import { getNextRun } from "@/lib/schedule"
 
-export async function getSettings() {
+export const getSettings = cache(async () => {
   const [row] = await db
     .select({ timezone: settings.timezone, guildId: settings.guildId })
     .from(settings)
     .where(eq(settings.id, 1))
   return row ?? { timezone: "UTC", guildId: null }
-}
+})
 
 export async function saveGuildId(guildId: string) {
   await db

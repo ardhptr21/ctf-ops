@@ -3,7 +3,7 @@ export const MAX_ATTACHMENTS = 10
 export const MAX_ATTACHMENT_MB = 10
 export const MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024
 
-export const ATTACHMENT_URL_PREFIX = "attachment://"
+const ATTACHMENT_URL_PREFIX = "attachment://"
 
 // Raster images that both browsers and Discord embeds render safely.
 const PREVIEWABLE_IMAGE_TYPES = new Set([
@@ -55,7 +55,7 @@ export function parseAttachmentUrl(url: string) {
  * Discord requires `attachment://` filenames to use only ASCII word chars,
  * hyphens, and dots.
  */
-export function sanitizeAttachmentName(rawName: string) {
+function sanitizeAttachmentName(rawName: string) {
   const trimmed = rawName.trim()
   const lastDot = trimmed.lastIndexOf(".")
   const hasExt = lastDot > 0 && lastDot < trimmed.length - 1
