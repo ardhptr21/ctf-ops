@@ -12,6 +12,7 @@ import {
 } from "drizzle-orm/pg-core"
 
 import { CATCHER_CONTENT_TYPES } from "@/lib/validations/catcher"
+import { EXTERNAL_AUTH_PROVIDERS } from "@/lib/validations/external-auth"
 import { REPEATS, type MessageValues } from "@/lib/validations/message"
 
 const createdAt = timestamp("created_at", { withTimezone: true })
@@ -206,6 +207,8 @@ export const writeupForms = pgTable("writeup_forms", {
   opensAt: timestamp("opens_at", { withTimezone: true }).notNull(),
   closesAt: timestamp("closes_at", { withTimezone: true }).notNull(),
   maxFileMb: integer("max_file_mb").notNull(),
+  maxVersions: integer("max_versions").notNull().default(3),
+  requireAuth: boolean("require_auth").notNull().default(false),
 })
 
 export const writeupSubmissions = pgTable(
@@ -220,6 +223,7 @@ export const writeupSubmissions = pgTable(
       .references(() => writeupForms.id, { onDelete: "cascade" }),
     team: text("team").notNull(),
     email: text("email").notNull(),
+    externalUserId: text("external_user_id"),
     fileSize: integer("file_size").notNull(),
   },
   (table) => [index("writeup_submissions_form_id_idx").on(table.formId)]
@@ -269,5 +273,44 @@ export const catcherHits = pgTable(
       table.catcherId,
       table.createdAt
     ),
+  ]
+)
+
+/** Singleton configuration for participant external sign-in (separate from admin auth). */
+export const externalAuth = pgTable(
+  "external_auth",
+  {
+    id: integer("id").primaryKey().default(1),
+    provider: text("provider", { enum: EXTERNAL_AUTH_PROVIDERS })
+      .notNull()
+      .default("rctf"),
+    enabled: boolean("enabled").notNull().default(false),
+    baseUrl: text("base_url"),
+    clientId: text("client_id"),
+    clientSecretEncrypted: text("client_secret_encrypted"),
+    updatedAt,
+  },
+  (table) => [check("external_auth_single_row", sql`${table.id} = 1`)]
+)
+
+/** Participant sessions authenticated via External Auth (isolated from Better Auth). */
+export const participantSessions = pgTable(
+  "participant_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: text("token_hash").notNull().unique(),
+    provider: text("provider", { enum: EXTERNAL_AUTH_PROVIDERS })
+      .notNull()
+      .default("rctf"),
+    externalUserId: text("external_user_id").notNull(),
+    teamName: text("team_name").notNull(),
+    email: text("email").notNull().default(""),
+    division: text("division"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt,
+  },
+  (table) => [
+    index("participant_sessions_expires_at_idx").on(table.expiresAt),
+    index("participant_sessions_external_user_idx").on(table.externalUserId),
   ]
 )

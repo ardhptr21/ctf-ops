@@ -1,0 +1,1 @@
+ALTER TABLE "writeup_forms" ADD COLUMN "max_versions" integer DEFAULT 3 NOT NULL;

@@ -3,6 +3,7 @@ import {
   CalendarClockIcon,
   FileTextIcon,
   LayoutDashboardIcon,
+  PlugIcon,
   RadarIcon,
   SettingsIcon,
   type LucideIcon,
@@ -37,6 +38,11 @@ export const dashboardNav: NavGroup[] = [
     label: "Configuration",
     items: [
       { title: "Bot", href: "/dashboard/bot", icon: BotIcon },
+      {
+        title: "Integrations",
+        href: "/dashboard/integrations",
+        icon: PlugIcon,
+      },
       {
         title: "General",
         href: "/dashboard/settings",

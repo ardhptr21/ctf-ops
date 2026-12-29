@@ -6,6 +6,7 @@ import { z } from "zod"
 import { PageHeader } from "@/components/shared/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 import { requireUser } from "@/lib/auth/session"
+import { getExternalAuthSettings } from "@/lib/external-auth/settings"
 import { toDateAndTime } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
 import { getForm, getPublicLink } from "@/lib/writeups"
@@ -41,7 +42,10 @@ async function EditWriteupForm({
   const form = id.success ? await getForm(id.data) : null
   if (!form) notFound()
 
-  const { timezone } = await getSettings()
+  const [{ timezone }, externalAuth] = await Promise.all([
+    getSettings(),
+    getExternalAuthSettings(),
+  ])
   const opens = toDateAndTime(form.opensAt, timezone)
   const closes = toDateAndTime(form.closesAt, timezone)
 
@@ -50,6 +54,7 @@ async function EditWriteupForm({
       id={form.id}
       linkPrefix={getPublicLink("")}
       timezone={timezone}
+      isExternalAuthEnabled={externalAuth.enabled}
       defaultValues={{
         title: form.title,
         slug: form.slug,
@@ -59,6 +64,8 @@ async function EditWriteupForm({
         closesDate: closes.date,
         closesTime: closes.time,
         maxFileMb: form.maxFileMb,
+        maxVersions: form.maxVersions,
+        requireAuth: form.requireAuth,
       }}
     />
   )

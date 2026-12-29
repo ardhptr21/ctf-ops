@@ -1,6 +1,6 @@
 import "server-only"
 
-import { desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 
 import { db } from "@/db"
 import { writeupForms, writeupSubmissions } from "@/db/schema"
@@ -8,7 +8,7 @@ import { env } from "@/lib/env"
 import { checkPdf } from "@/lib/pdf"
 import { toSlug } from "@/lib/slug"
 import type { SubmissionValues } from "@/lib/validations/writeup"
-import { deleteFile, getPdfLink, uploadPdf } from "@/storage"
+import { deleteFile, getPdfLink, isStorageReady, uploadPdf } from "@/storage"
 
 export type WriteupForm = typeof writeupForms.$inferSelect
 export type WriteupSubmission = typeof writeupSubmissions.$inferSelect
@@ -37,7 +37,8 @@ export function listForms() {
       slug: writeupForms.slug,
       opensAt: writeupForms.opensAt,
       closesAt: writeupForms.closesAt,
-      teams: sql<number>`count(distinct lower(${writeupSubmissions.team}))::int`,
+      requireAuth: writeupForms.requireAuth,
+      teams: sql<number>`count(distinct coalesce(${writeupSubmissions.externalUserId}, lower(${writeupSubmissions.team})))::int`,
     })
     .from(writeupForms)
     .leftJoin(
@@ -106,12 +107,72 @@ export function listSubmissions(formId: string) {
     .orderBy(desc(writeupSubmissions.createdAt))
 }
 
-/** Stores the file, then the submission. Throws a `PdfError` for a bad file. */
+/** Newest first, scoped strictly to a verified external participant ID. */
+export function listParticipantSubmissions(
+  formId: string,
+  externalUserId: string
+) {
+  return db
+    .select({
+      id: writeupSubmissions.id,
+      createdAt: writeupSubmissions.createdAt,
+      fileSize: writeupSubmissions.fileSize,
+    })
+    .from(writeupSubmissions)
+    .where(
+      and(
+        eq(writeupSubmissions.formId, formId),
+        eq(writeupSubmissions.externalUserId, externalUserId)
+      )
+    )
+    .orderBy(desc(writeupSubmissions.createdAt))
+    .limit(50)
+}
+
+export async function getParticipantSubmissionLink(
+  formId: string,
+  submissionId: string,
+  externalUserId: string
+) {
+  if (!isStorageReady) return null
+  const [submission] = await db
+    .select()
+    .from(writeupSubmissions)
+    .where(
+      and(
+        eq(writeupSubmissions.id, submissionId),
+        eq(writeupSubmissions.formId, formId),
+        eq(writeupSubmissions.externalUserId, externalUserId)
+      )
+    )
+  if (!submission) return null
+  const name = toSlug(submission.team) || "writeup"
+  return getPdfLink(getKey(submission), `${name}.pdf`)
+}
+
+export class VersionLimitError extends Error {
+  constructor(readonly maxVersions: number) {
+    super(`Version limit of ${maxVersions} reached`)
+  }
+}
+
+/** Stores the file, then the submission. Throws `PdfError` or `VersionLimitError`. */
 export async function submitWriteup(
   form: WriteupForm,
-  values: SubmissionValues,
+  values: SubmissionValues & { externalUserId?: string | null },
   file: AsyncIterable<Uint8Array>
 ) {
+  const externalUserId = values.externalUserId ?? null
+  const teamWhere = getTeamSubmissionFilter(form.id, values.team, externalUserId)
+
+  const [before] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(writeupSubmissions)
+    .where(teamWhere)
+  if ((before?.count ?? 0) >= form.maxVersions) {
+    throw new VersionLimitError(form.maxVersions)
+  }
+
   const id = crypto.randomUUID()
   const key = getKey({ id, formId: form.id })
   let fileSize = 0
@@ -125,13 +186,46 @@ export async function submitWriteup(
 
   await uploadPdf(key, measure())
   try {
-    await db
-      .insert(writeupSubmissions)
-      .values({ id, formId: form.id, ...values, fileSize })
+    const lockKey = `${form.id}:${externalUserId ?? values.team.toLowerCase()}`
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`)
+      const [current] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(writeupSubmissions)
+        .where(teamWhere)
+      if ((current?.count ?? 0) >= form.maxVersions) {
+        throw new VersionLimitError(form.maxVersions)
+      }
+
+      await tx.insert(writeupSubmissions).values({
+        id,
+        formId: form.id,
+        team: values.team,
+        email: values.email,
+        externalUserId,
+        fileSize,
+      })
+    })
   } catch (error) {
     await deleteFile(key)
     throw error
   }
+}
+
+function getTeamSubmissionFilter(
+  formId: string,
+  team: string,
+  externalUserId: string | null
+) {
+  return externalUserId
+    ? and(
+        eq(writeupSubmissions.formId, formId),
+        eq(writeupSubmissions.externalUserId, externalUserId)
+      )
+    : and(
+        eq(writeupSubmissions.formId, formId),
+        sql`lower(${writeupSubmissions.team}) = ${team.toLowerCase()}`
+      )
 }
 
 export async function getSubmissionLink(id: string) {

@@ -6,6 +6,7 @@ import { FileTextIcon, PencilIcon, PlusIcon } from "lucide-react"
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -83,19 +84,27 @@ async function WriteupForms() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {forms.map(({ id, title, slug, opensAt, closesAt, teams }) => (
-                <TableRow key={id}>
-                  <TableCell className="max-w-72 py-3 pl-5">
-                    <Link
-                      href={`/dashboard/writeups/${id}`}
-                      className="block truncate font-medium underline-offset-4 hover:underline"
-                    >
-                      {title}
-                    </Link>
-                    <div className="truncate text-muted-foreground">
-                      /writeups/{slug}
-                    </div>
-                  </TableCell>
+              {forms.map(
+                ({ id, title, slug, opensAt, closesAt, requireAuth, teams }) => (
+                  <TableRow key={id}>
+                    <TableCell className="max-w-72 py-3 pl-5">
+                      <div className="flex items-center gap-2">
+                        <Link
+                          href={`/dashboard/writeups/${id}`}
+                          className="truncate font-medium underline-offset-4 hover:underline"
+                        >
+                          {title}
+                        </Link>
+                        {requireAuth && (
+                          <Badge variant="outline" className="shrink-0">
+                            rCTF auth
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="truncate text-muted-foreground">
+                        /writeups/{slug}
+                      </div>
+                    </TableCell>
                   <TableCell>
                     <FormStateBadge form={{ opensAt, closesAt }} />
                   </TableCell>
@@ -121,8 +130,9 @@ async function WriteupForms() {
                       />
                     </div>
                   </TableCell>
-                </TableRow>
-              ))}
+                  </TableRow>
+                )
+              )}
             </TableBody>
           </Table>
         </Card>

@@ -2,11 +2,13 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ExternalLinkIcon, InboxIcon, PencilIcon } from "lucide-react"
+import { ExternalLinkIcon, InboxIcon, InfoIcon, PencilIcon } from "lucide-react"
 import { z } from "zod"
 
 import { EmptyState } from "@/components/shared/empty-state"
 import { PageHeader } from "@/components/shared/page-header"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -17,6 +19,7 @@ import {
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { requireUser } from "@/lib/auth/session"
+import { getExternalAuthSettings } from "@/lib/external-auth/settings"
 import { formatDateTime } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
 import {
@@ -58,9 +61,10 @@ async function Submissions({ params }: Pick<SubmissionsPageProps, "params">) {
   const form = id.success ? await getForm(id.data) : null
   if (!form) notFound()
 
-  const [submissions, { timezone }] = await Promise.all([
+  const [submissions, { timezone }, externalAuth] = await Promise.all([
     listSubmissions(form.id),
     getSettings(),
+    getExternalAuthSettings(),
   ])
   const link = getPublicLink(form.slug)
   const teams = groupByTeam(submissions, timezone)
@@ -68,11 +72,28 @@ async function Submissions({ params }: Pick<SubmissionsPageProps, "params">) {
   return (
     <>
       <StorageAlert />
+      {form.requireAuth && !externalAuth.enabled && (
+        <Alert>
+          <InfoIcon aria-hidden />
+          <AlertTitle>rCTF External Auth isn&apos;t enabled</AlertTitle>
+          <AlertDescription>
+            This form requires rCTF sign-in. Enable it in{" "}
+            <Link
+              href="/dashboard/integrations"
+              className="underline underline-offset-4"
+            >
+              Integrations
+            </Link>{" "}
+            so teams can submit.
+          </AlertDescription>
+        </Alert>
+      )}
       <Card>
         <CardHeader>
           <CardTitle className="flex flex-wrap items-center gap-3">
             <h2 className="wrap-anywhere">{form.title}</h2>
             <FormStateBadge form={form} />
+            {form.requireAuth && <Badge variant="outline">rCTF auth</Badge>}
           </CardTitle>
           <CardDescription>
             From {formatDateTime(form.opensAt, timezone)} to{" "}
@@ -109,18 +130,18 @@ async function Submissions({ params }: Pick<SubmissionsPageProps, "params">) {
   )
 }
 
-/** Expects the newest first. Team names match whatever their case. */
+/** Expects the newest first. Groups by rCTF ID when verified, else team name. */
 function groupByTeam(submissions: WriteupSubmission[], timezone: string) {
   const teams = new Map<string, TeamSubmissions>()
-  for (const { id, team, email, createdAt, fileSize } of submissions) {
+  for (const { id, team, email, externalUserId, createdAt, fileSize } of submissions) {
     const submission = {
       id,
       team,
-      email,
+      email: email || "–",
       submittedAt: formatDateTime(createdAt, timezone),
       size: formatSize(fileSize),
     }
-    const key = team.toLowerCase()
+    const key = externalUserId ? `rctf:${externalUserId}` : team.toLowerCase()
     const group = teams.get(key)
     if (group) group.earlier.push(submission)
     else teams.set(key, { key, latest: submission, earlier: [] })

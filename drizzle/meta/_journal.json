@@ -50,6 +50,27 @@
       "when": 1798517086072,
       "tag": "0006_catcher",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798518510604,
+      "tag": "0007_external_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798519570854,
+      "tag": "0008_writeup_require_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798521151141,
+      "tag": "0009_writeup_max_versions",
+      "breakpoints": true
     }
   ]
 }

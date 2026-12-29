@@ -1,6 +1,8 @@
 import { z } from "zod"
 
 export const MAX_FILE_MB = 100
+export const DEFAULT_MAX_VERSIONS = 3
+export const MAX_VERSIONS_LIMIT = 50
 
 export const writeupFormSchema = z
   .object({
@@ -27,6 +29,11 @@ export const writeupFormSchema = z
       .int("Enter a whole number.")
       .min(1, "Use at least 1 MB.")
       .max(MAX_FILE_MB, `Use ${MAX_FILE_MB} MB or less.`),
+    maxVersions: z
+      .int("Enter a whole number.")
+      .min(1, "Use at least 1.")
+      .max(MAX_VERSIONS_LIMIT, `Use ${MAX_VERSIONS_LIMIT} or fewer.`),
+    requireAuth: z.boolean(),
   })
   .refine(
     (form) =>

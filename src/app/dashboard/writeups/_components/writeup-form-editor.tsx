@@ -2,10 +2,12 @@
 
 import Link from "next/link"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
+import { InfoIcon } from "lucide-react"
+import { Controller, useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
 import { TextField } from "@/components/shared/text-field"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -14,10 +16,18 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { FieldGroup } from "@/components/ui/field"
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
+import { Switch } from "@/components/ui/switch"
 import { toSlug } from "@/lib/slug"
 import {
   MAX_FILE_MB,
+  MAX_VERSIONS_LIMIT,
   writeupFormSchema,
   type WriteupFormValues,
 } from "@/lib/validations/writeup"
@@ -29,6 +39,7 @@ type WriteupFormEditorProps = {
   defaultValues: WriteupFormValues
   linkPrefix: string
   timezone: string
+  isExternalAuthEnabled: boolean
 }
 
 export function WriteupFormEditor({
@@ -36,14 +47,17 @@ export function WriteupFormEditor({
   defaultValues,
   linkPrefix,
   timezone,
+  isExternalAuthEnabled,
 }: WriteupFormEditorProps) {
   const {
+    control,
     register,
     handleSubmit,
     setError,
     setValue,
     formState: { errors, isSubmitting, dirtyFields },
   } = useForm({ resolver: zodResolver(writeupFormSchema), defaultValues })
+  const requireAuth = useWatch({ control, name: "requireAuth" })
   const isLinkAutomatic = !id && !dirtyFields.slug
 
   return (
@@ -140,14 +154,64 @@ export function WriteupFormEditor({
                 {...register("closesTime")}
               />
             </div>
-            <TextField
-              label="Largest PDF (MB)"
-              type="number"
-              min={1}
-              max={MAX_FILE_MB}
-              error={errors.maxFileMb}
-              {...register("maxFileMb", { valueAsNumber: true })}
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField
+                label="Largest PDF (MB)"
+                type="number"
+                min={1}
+                max={MAX_FILE_MB}
+                error={errors.maxFileMb}
+                {...register("maxFileMb", { valueAsNumber: true })}
+              />
+              <TextField
+                label="Max versions per team"
+                type="number"
+                min={1}
+                max={MAX_VERSIONS_LIMIT}
+                error={errors.maxVersions}
+                {...register("maxVersions", { valueAsNumber: true })}
+              />
+            </div>
+            <Controller
+              control={control}
+              name="requireAuth"
+              render={({ field }) => (
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldLabel htmlFor="require-auth">
+                      Require rCTF sign-in
+                    </FieldLabel>
+                    <FieldDescription>
+                      Teams sign in with rCTF. Name and email come from their
+                      account.
+                    </FieldDescription>
+                  </FieldContent>
+                  <Switch
+                    id="require-auth"
+                    ref={field.ref}
+                    checked={field.value}
+                    onBlur={field.onBlur}
+                    onCheckedChange={field.onChange}
+                  />
+                </Field>
+              )}
             />
+            {requireAuth && !isExternalAuthEnabled && (
+              <Alert>
+                <InfoIcon aria-hidden />
+                <AlertTitle>rCTF External Auth isn&apos;t enabled</AlertTitle>
+                <AlertDescription>
+                  Teams won&apos;t be able to submit until you enable it in{" "}
+                  <Link
+                    href="/dashboard/integrations"
+                    className="underline underline-offset-4"
+                  >
+                    Integrations
+                  </Link>
+                  .
+                </AlertDescription>
+              </Alert>
+            )}
           </FieldGroup>
         </CardContent>
       </Card>

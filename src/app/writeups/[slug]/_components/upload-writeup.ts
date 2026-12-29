@@ -6,7 +6,7 @@ import type { SubmissionValues } from "@/lib/validations/writeup"
  */
 export function uploadWriteup(
   slug: string,
-  { team, email }: SubmissionValues,
+  values: SubmissionValues | null,
   file: File,
   onProgress: (progress: number) => void
 ) {
@@ -15,8 +15,10 @@ export function uploadWriteup(
     request.open("POST", `/api/writeups/${slug}`)
     request.responseType = "json"
     request.setRequestHeader("Content-Type", "application/pdf")
-    request.setRequestHeader("X-Team-Name", encodeURIComponent(team))
-    request.setRequestHeader("X-Email", encodeURIComponent(email))
+    if (values) {
+      request.setRequestHeader("X-Team-Name", encodeURIComponent(values.team))
+      request.setRequestHeader("X-Email", encodeURIComponent(values.email))
+    }
 
     request.upload.onprogress = ({ loaded, total }) => {
       if (total > 0) onProgress(loaded / total)

@@ -4,8 +4,10 @@ import type { Metadata } from "next"
 import { PageHeader } from "@/components/shared/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 import { requireUser } from "@/lib/auth/session"
+import { getExternalAuthSettings } from "@/lib/external-auth/settings"
 import { getToday } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
+import { DEFAULT_MAX_VERSIONS } from "@/lib/validations/writeup"
 import { getPublicLink } from "@/lib/writeups"
 
 import { WriteupFormEditor } from "../_components/writeup-form-editor"
@@ -29,12 +31,16 @@ export default function NewWriteupFormPage() {
 
 async function NewWriteupForm() {
   await requireUser()
-  const { timezone } = await getSettings()
+  const [{ timezone }, externalAuth] = await Promise.all([
+    getSettings(),
+    getExternalAuthSettings(),
+  ])
 
   return (
     <WriteupFormEditor
       linkPrefix={getPublicLink("")}
       timezone={timezone}
+      isExternalAuthEnabled={externalAuth.enabled}
       defaultValues={{
         title: "",
         slug: "",
@@ -44,6 +50,8 @@ async function NewWriteupForm() {
         closesDate: "",
         closesTime: "23:59",
         maxFileMb: 25,
+        maxVersions: DEFAULT_MAX_VERSIONS,
+        requireAuth: false,
       }}
     />
   )

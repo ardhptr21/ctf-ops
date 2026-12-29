@@ -1,10 +1,18 @@
 import { getIP } from "better-auth/api"
 
 import { auth } from "@/lib/auth"
+import { env } from "@/lib/env"
+import { getParticipantSession } from "@/lib/external-auth/session"
+import { getExternalAuthSettings } from "@/lib/external-auth/settings"
 import { PdfError } from "@/lib/pdf"
 import { allowAttempt } from "@/lib/rate-limit"
 import { submissionSchema } from "@/lib/validations/writeup"
-import { getFormBySlug, getFormState, submitWriteup } from "@/lib/writeups"
+import {
+  getFormBySlug,
+  getFormState,
+  submitWriteup,
+  VersionLimitError,
+} from "@/lib/writeups"
 import { isStorageReady } from "@/storage"
 
 // Several teams can share one address, for example at an on-site CTF.
@@ -12,8 +20,8 @@ const MAX_ATTEMPTS = 20
 const ATTEMPTS_WINDOW_MS = 10 * 60_000
 
 /**
- * Public. The body is the PDF itself, so it can go to storage without being held
- * in memory. The other fields are headers, encoded because of special characters.
+ * Public (or participant-authenticated when `form.requireAuth` is on). The body
+ * is the PDF itself, so it goes straight to storage without buffering in memory.
  */
 export async function POST(
   request: Request,
@@ -26,13 +34,42 @@ export async function POST(
   if (state === "upcoming") return fail(403, "Submissions aren't open yet.")
   if (state === "closed") return fail(403, "Submissions are closed.")
   if (!isStorageReady) return fail(503, "Uploads aren't available right now.")
+  if (!request.body) return fail(400, "Check the form and try again.")
 
-  const values = submissionSchema.safeParse({
-    team: readHeader(request, "x-team-name"),
-    email: readHeader(request, "x-email"),
-  })
-  if (!values.success || !request.body) {
-    return fail(400, "Check the form and try again.")
+  let submitter: {
+    team: string
+    email: string
+    externalUserId: string | null
+  }
+  if (form.requireAuth) {
+    const origin = request.headers.get("origin")
+    if (origin && origin !== new URL(env.BETTER_AUTH_URL).origin) {
+      return fail(403, "Forbidden.")
+    }
+
+    const [externalAuth, participant] = await Promise.all([
+      getExternalAuthSettings(),
+      getParticipantSession(),
+    ])
+    if (!externalAuth.enabled) {
+      return fail(503, "rCTF sign-in isn't available right now.")
+    }
+    if (!participant) {
+      return fail(401, "Sign in with rCTF to submit a writeup.")
+    }
+
+    submitter = {
+      team: participant.teamName,
+      email: participant.email,
+      externalUserId: participant.externalUserId,
+    }
+  } else {
+    const values = submissionSchema.safeParse({
+      team: readHeader(request, "x-team-name"),
+      email: readHeader(request, "x-email"),
+    })
+    if (!values.success) return fail(400, "Check the form and try again.")
+    submitter = { ...values.data, externalUserId: null }
   }
 
   const ip = getIP(request, auth.options) ?? "unknown"
@@ -41,8 +78,16 @@ export async function POST(
   }
 
   try {
-    await submitWriteup(form, values.data, request.body)
+    await submitWriteup(form, submitter, request.body)
   } catch (error) {
+    if (error instanceof VersionLimitError) {
+      return fail(
+        409,
+        error.maxVersions === 1
+          ? "You already submitted a writeup for this form."
+          : `You've reached the limit of ${error.maxVersions} versions.`
+      )
+    }
     if (error instanceof PdfError) {
       return error.reason === "too_large"
         ? fail(413, `The file is larger than ${form.maxFileMb} MB.`)
