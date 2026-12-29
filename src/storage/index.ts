@@ -6,11 +6,12 @@ import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3"
 import { Upload } from "@aws-sdk/lib-storage"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
-import { storage } from "@/storage/client"
+import { isPreviewableImage } from "@/lib/attachments"
+import { isStorageReady, storage } from "@/storage/client"
 
 const LINK_EXPIRES_IN_SECONDS = 5 * 60
 
-export const isStorageReady = storage !== null
+export { isStorageReady }
 
 function getStorage() {
   if (!storage) throw new Error("File storage isn't set up")
@@ -18,7 +19,11 @@ function getStorage() {
 }
 
 /** Uploads in parts, so only a few megabytes are in memory at a time. */
-export async function uploadPdf(key: string, body: AsyncIterable<Uint8Array>) {
+export async function uploadFile(
+  key: string,
+  body: AsyncIterable<Uint8Array>,
+  contentType: string
+) {
   const { client, bucket } = getStorage()
   await new Upload({
     client,
@@ -27,9 +32,14 @@ export async function uploadPdf(key: string, body: AsyncIterable<Uint8Array>) {
       Bucket: bucket,
       Key: key,
       Body: Readable.from(body, { objectMode: false }),
-      ContentType: "application/pdf",
+      ContentType: contentType || "application/octet-stream",
     },
   }).done()
+}
+
+/** Uploads in parts, so only a few megabytes are in memory at a time. */
+export async function uploadPdf(key: string, body: AsyncIterable<Uint8Array>) {
+  await uploadFile(key, body, "application/pdf")
 }
 
 export async function deleteFile(key: string) {
@@ -47,6 +57,27 @@ export function getPdfLink(key: string, fileName: string) {
       Key: key,
       ResponseContentType: "application/pdf",
       ResponseContentDisposition: `inline; filename="${fileName}"`,
+    }),
+    { expiresIn: LINK_EXPIRES_IN_SECONDS }
+  )
+}
+
+/** Safe raster images open inline; everything else downloads as an attachment. */
+export function getFileLink(
+  key: string,
+  fileName: string,
+  contentType: string
+) {
+  const { client, bucket } = getStorage()
+  const isInline = isPreviewableImage(contentType)
+  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_") || "file"
+  return getSignedUrl(
+    client,
+    new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      ResponseContentType: isInline ? contentType : "application/octet-stream",
+      ResponseContentDisposition: `${isInline ? "inline" : "attachment"}; filename="${safeName}"`,
     }),
     { expiresIn: LINK_EXPIRES_IN_SECONDS }
   )

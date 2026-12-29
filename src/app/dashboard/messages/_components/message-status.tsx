@@ -9,6 +9,8 @@ const ERROR_MESSAGES: Record<
   channel_not_found: "The channel no longer exists.",
   wrong_server: "The channel isn't in the server chosen in Bot settings.",
   missing_permission: "The bot isn't allowed to write in this channel.",
+  file_too_large: "The attachments are too large for this server.",
+  attachment_unavailable: "Couldn't load the attached files from storage.",
   rejected: "Discord rejected the message. Check its text and links.",
   interrupted:
     "The bot stopped while sending. Check the channel, it may have arrived.",

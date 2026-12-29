@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { FileIcon } from "lucide-react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -11,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { formatFileSize, parseAttachmentUrl } from "@/lib/attachments"
 import type { MessageValues } from "@/lib/validations/message"
 
 import {
@@ -21,10 +23,19 @@ import {
 
 type Embed = NonNullable<MessageValues["embed"]>
 
+export type PreviewAttachment = {
+  key: string
+  fileName: string
+  fileSize: number
+  isImage: boolean
+  previewUrl?: string
+}
+
 type MessagePreviewProps = {
   botName: string
   content: string
   embed: Embed | null
+  attachments?: PreviewAttachment[]
   date: string
   time: string
   timezone: string
@@ -35,12 +46,29 @@ export function MessagePreview({
   botName,
   content,
   embed,
+  attachments = [],
   date,
   time,
   timezone,
   names,
 }: MessagePreviewProps) {
   const markdown = { names, timezone }
+  const attachmentsByName = new Map(
+    attachments.map((item) => [item.fileName, item])
+  )
+
+  // Discord hides attachments that are already rendered inside an embed.
+  const usedInEmbed = new Set<string>()
+  if (embed) {
+    for (const url of [embed.imageUrl, embed.thumbnailUrl]) {
+      const refName = parseAttachmentUrl(url.trim())
+      if (refName && attachmentsByName.has(refName)) usedInEmbed.add(refName)
+    }
+  }
+  const visibleAttachments = attachments.filter(
+    (item) => !usedInEmbed.has(item.fileName)
+  )
+
   const isEmbedEmpty =
     !embed ||
     ![
@@ -50,7 +78,8 @@ export function MessagePreview({
       embed.imageUrl,
       embed.thumbnailUrl,
     ].some((value) => value.trim())
-  const isEmpty = !content.trim() && isEmbedEmpty
+  const isEmpty =
+    !content.trim() && isEmbedEmpty && visibleAttachments.length === 0
 
   return (
     <Card>
@@ -86,7 +115,14 @@ export function MessagePreview({
               <DiscordMarkdown {...markdown}>{content.trim()}</DiscordMarkdown>
             )}
             {embed && !isEmbedEmpty && (
-              <EmbedPreview embed={embed} {...markdown} />
+              <EmbedPreview
+                embed={embed}
+                attachmentsByName={attachmentsByName}
+                {...markdown}
+              />
+            )}
+            {visibleAttachments.length > 0 && (
+              <AttachmentsPreview attachments={visibleAttachments} />
             )}
           </div>
         </div>
@@ -97,9 +133,11 @@ export function MessagePreview({
 
 function EmbedPreview({
   embed,
+  attachmentsByName,
   ...markdown
 }: {
   embed: Embed
+  attachmentsByName: Map<string, PreviewAttachment>
   names: MentionNames
   timezone: string
 }) {
@@ -107,8 +145,11 @@ function EmbedPreview({
   const description = embed.description.trim()
   const footer = embed.footer.trim()
   const url = embed.url.trim()
-  const imageUrl = useSettled(embed.imageUrl.trim())
-  const thumbnailUrl = useSettled(embed.thumbnailUrl.trim())
+  const imageUrl = useResolvedImage(embed.imageUrl.trim(), attachmentsByName)
+  const thumbnailUrl = useResolvedImage(
+    embed.thumbnailUrl.trim(),
+    attachmentsByName
+  )
 
   return (
     <div
@@ -130,7 +171,7 @@ function EmbedPreview({
             <DiscordMarkdown {...markdown}>{description}</DiscordMarkdown>
           )}
         </div>
-        {isWebAddress(thumbnailUrl) && (
+        {thumbnailUrl && (
           <div className="w-16 shrink-0">
             <PreviewImage
               key={thumbnailUrl}
@@ -141,7 +182,7 @@ function EmbedPreview({
           </div>
         )}
       </div>
-      {isWebAddress(imageUrl) && (
+      {imageUrl && (
         <PreviewImage
           key={imageUrl}
           url={imageUrl}
@@ -152,6 +193,54 @@ function EmbedPreview({
       {footer && (
         <p className="text-xs wrap-anywhere text-muted-foreground">{footer}</p>
       )}
+    </div>
+  )
+}
+
+function AttachmentsPreview({
+  attachments,
+}: {
+  attachments: PreviewAttachment[]
+}) {
+  const images = attachments.filter((item) => item.isImage && item.previewUrl)
+  const files = attachments.filter((item) => !item.isImage || !item.previewUrl)
+
+  return (
+    <div className="mt-1.5 flex flex-col gap-2">
+      {images.length > 0 && (
+        <div
+          className={
+            images.length === 1 ? "flex flex-col gap-2" : "grid grid-cols-2 gap-2"
+          }
+        >
+          {images.map((item) => (
+            <PreviewImage
+              key={item.key}
+              url={item.previewUrl!}
+              alt={item.fileName}
+              className={
+                images.length === 1
+                  ? "max-h-72 w-full object-contain object-left"
+                  : "max-h-40 w-full object-cover"
+              }
+            />
+          ))}
+        </div>
+      )}
+      {files.map((item) => (
+        <div
+          key={item.key}
+          className="flex items-center gap-3 rounded-sm border bg-card px-3 py-2"
+        >
+          <FileIcon className="size-5 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium">{item.fileName}</div>
+            <div className="text-xs text-muted-foreground">
+              {formatFileSize(item.fileSize)}
+            </div>
+          </div>
+        </div>
+      ))}
     </div>
   )
 }
@@ -186,6 +275,20 @@ function PreviewImage({
 
 function isWebAddress(value: string) {
   return /^https?:\/\/[^\s/]+/i.test(value) && URL.canParse(value)
+}
+
+function useResolvedImage(
+  value: string,
+  attachmentsByName: Map<string, PreviewAttachment>
+) {
+  const refName = parseAttachmentUrl(value)
+  const settledWebUrl = useSettled(refName ? "" : value)
+
+  if (refName) {
+    const match = attachmentsByName.get(refName)
+    return match?.isImage && match.previewUrl ? match.previewUrl : null
+  }
+  return isWebAddress(settledWebUrl) ? settledWebUrl : null
 }
 
 /**

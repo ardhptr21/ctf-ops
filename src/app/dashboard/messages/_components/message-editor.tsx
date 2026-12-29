@@ -10,15 +10,16 @@ import {
   SERVER_ERROR_MESSAGES,
 } from "@/lib/bot/server"
 import { getBotSettings } from "@/lib/bot/settings"
-import type { ScheduledMessage } from "@/lib/messages"
+import type { ScheduledMessageWithAttachments } from "@/lib/messages"
 import { getToday } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
+import { isStorageReady } from "@/storage"
 
 import { MessageForm } from "./message-form"
 import { MESSAGE_GRID } from "./message-grid"
 
 type MessageEditorProps = {
-  message?: ScheduledMessage
+  message?: ScheduledMessageWithAttachments
 }
 
 /** Loads what the form needs from Discord. Call `requireUser()` before it. */
@@ -55,6 +56,7 @@ export async function MessageEditor({ message }: MessageEditorProps) {
       roles={roles}
       timezone={timezone}
       today={getToday(timezone)}
+      isStorageReady={isStorageReady}
     />
   )
 }

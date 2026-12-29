@@ -165,12 +165,34 @@ export const scheduledMessages = pgTable("scheduled_messages", {
       "channel_not_found",
       "wrong_server",
       "missing_permission",
+      "file_too_large",
+      "attachment_unavailable",
       "rejected",
       "interrupted",
       "unavailable",
     ],
   }),
 })
+
+export const scheduledMessageAttachments = pgTable(
+  "scheduled_message_attachments",
+  {
+    // Also names the file in storage.
+    id: uuid("id").primaryKey(),
+    createdAt,
+
+    messageId: uuid("message_id")
+      .notNull()
+      .references(() => scheduledMessages.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    fileSize: integer("file_size").notNull(),
+    position: integer("position").notNull(),
+  },
+  (table) => [
+    index("scheduled_message_attachments_message_id_idx").on(table.messageId),
+  ]
+)
 
 export const writeupForms = pgTable("writeup_forms", {
   id: uuid("id").primaryKey().defaultRandom(),

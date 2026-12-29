@@ -9,11 +9,18 @@ import {
 } from "discord.js"
 
 import { db } from "@/db/client"
-import { scheduledMessages, settings } from "@/db/schema"
+import {
+  scheduledMessageAttachments,
+  scheduledMessages,
+  settings,
+} from "@/db/schema"
+import { getAttachmentKey } from "@/lib/attachments"
 import { getNextRun, ON_TIME_MS } from "@/lib/schedule"
+import { getFileBuffer, isStorageReady } from "@/storage/client"
 
 type Message = typeof scheduledMessages.$inferSelect
 type SendError = NonNullable<Message["lastError"]>
+type DiscordFile = { attachment: Buffer; name: string }
 
 /**
  * Sends scheduled messages. Each run is claimed in the database before it is
@@ -107,10 +114,36 @@ async function send(
   guildId: string | null
 ): Promise<SendError | null> {
   if (message.guildId !== guildId) return "wrong_server"
+
+  const attachments = await db
+    .select()
+    .from(scheduledMessageAttachments)
+    .where(eq(scheduledMessageAttachments.messageId, message.id))
+    .orderBy(asc(scheduledMessageAttachments.position))
+
+  let files: DiscordFile[] = []
+  if (attachments.length > 0) {
+    if (!isStorageReady) return "attachment_unavailable"
+    try {
+      files = await Promise.all(
+        attachments.map(async (att) => ({
+          attachment: await getFileBuffer(getAttachmentKey(message.id, att.id)),
+          name: att.fileName,
+        }))
+      )
+    } catch (error) {
+      console.error(
+        "Could not load attachments for a scheduled message:",
+        error instanceof Error ? error.message : "unknown error"
+      )
+      return "attachment_unavailable"
+    }
+  }
+
   try {
     const channel = await client.channels.fetch(message.channelId)
     if (!channel?.isSendable()) return "channel_not_found"
-    await channel.send(toDiscordMessage(message))
+    await channel.send(toDiscordMessage(message, files))
     return null
   } catch (error) {
     console.error(
@@ -121,7 +154,10 @@ async function send(
   }
 }
 
-function toDiscordMessage(message: Message): MessageCreateOptions {
+function toDiscordMessage(
+  message: Message,
+  files: DiscordFile[]
+): MessageCreateOptions {
   const { content, embed, allowMentions } = message
   return {
     content: content || undefined,
@@ -140,6 +176,7 @@ function toDiscordMessage(message: Message): MessageCreateOptions {
           },
         ]
       : undefined,
+    files: files.length > 0 ? files : undefined,
     allowedMentions: {
       parse: allowMentions ? ["everyone", "roles", "users"] : [],
     },
@@ -157,6 +194,8 @@ function toSendError(error: unknown): SendError {
     case RESTJSONErrorCodes.MissingAccess:
     case RESTJSONErrorCodes.MissingPermissions:
       return "missing_permission"
+    case RESTJSONErrorCodes.RequestEntityTooLarge:
+      return "file_too_large"
     default:
       return "rejected"
   }

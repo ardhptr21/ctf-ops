@@ -1,7 +1,12 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import { CalendarClockIcon, PencilIcon, PlusIcon } from "lucide-react"
+import {
+  CalendarClockIcon,
+  PaperclipIcon,
+  PencilIcon,
+  PlusIcon,
+} from "lucide-react"
 
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
@@ -22,7 +27,10 @@ import {
 import { WEEKDAYS } from "@/config/weekdays"
 import { requireUser } from "@/lib/auth/session"
 import { getBotSettings } from "@/lib/bot/settings"
-import { listMessages, type ScheduledMessage } from "@/lib/messages"
+import {
+  listMessages,
+  type ScheduledMessageListItem,
+} from "@/lib/messages"
 import { formatDateTime } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
 
@@ -118,11 +126,24 @@ function MessageRow({
   message,
   timezone,
 }: {
-  message: ScheduledMessage
+  message: ScheduledMessageListItem
   timezone: string
 }) {
-  const { id, content, embed, channelName, categoryName } = message
-  const text = embed?.title || content || embed?.description || ""
+  const {
+    id,
+    content,
+    embed,
+    channelName,
+    categoryName,
+    attachmentCount,
+    firstAttachmentName,
+  } = message
+  const text =
+    embed?.title ||
+    content ||
+    embed?.description ||
+    firstAttachmentName ||
+    "Attachment"
   const preview = text.replace(/<@&\d+>/g, "@role")
   const shortPreview = preview.slice(0, 60)
   const time = message.nextRunAt ?? message.lastRunAt
@@ -133,6 +154,12 @@ function MessageRow({
         <div className="flex items-center gap-2">
           <span className="truncate font-medium">{preview}</span>
           {embed && <Badge variant="secondary">Embed</Badge>}
+          {attachmentCount > 0 && (
+            <Badge variant="outline" className="shrink-0 gap-1">
+              <PaperclipIcon className="size-3" aria-hidden />
+              {attachmentCount}
+            </Badge>
+          )}
         </div>
       </TableCell>
       <TableCell>
@@ -171,7 +198,7 @@ function MessageRow({
   )
 }
 
-function getRepeatLabel({ repeat, weekdays }: ScheduledMessage) {
+function getRepeatLabel({ repeat, weekdays }: ScheduledMessageListItem) {
   switch (repeat) {
     case "none":
       return "Once"

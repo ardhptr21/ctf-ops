@@ -1,4 +1,4 @@
-import { S3Client } from "@aws-sdk/client-s3"
+import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3"
 
 import { env } from "@/lib/env"
 
@@ -26,3 +26,14 @@ function createStorage() {
 
 /** Null when the S3 variables aren't set. */
 export const storage = createStorage()
+
+export const isStorageReady = storage !== null
+
+export async function getFileBuffer(key: string): Promise<Buffer> {
+  if (!storage) throw new Error("File storage isn't set up")
+  const { Body } = await storage.client.send(
+    new GetObjectCommand({ Bucket: storage.bucket, Key: key })
+  )
+  if (!Body) throw new Error("Stored file is empty")
+  return Buffer.from(await Body.transformToByteArray())
+}

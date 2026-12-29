@@ -57,7 +57,7 @@ cp .env.production.example .env    # then set the address and the secrets
 docker compose up -d --build --wait
 ```
 
-To collect writeups, also set the `S3_*` variables to a private bucket, for example on Cloudflare R2 or AWS S3.
+To collect writeups or attach files to scheduled messages, also set the `S3_*` variables to a private bucket, for example on Cloudflare R2 or AWS S3.
 
 Point your proxy at `http://127.0.0.1:3000`, then create the admin account **right away**: until it exists, anyone who opens `/setup` can create it. For Nginx:
 

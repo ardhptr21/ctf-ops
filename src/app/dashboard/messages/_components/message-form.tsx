@@ -5,6 +5,13 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
+  ExternalLinkIcon,
+  FileIcon,
+  HardDriveIcon,
+  ImageIcon,
+  XIcon,
+} from "lucide-react"
+import {
   Controller,
   useForm,
   useWatch,
@@ -13,7 +20,9 @@ import {
 } from "react-hook-form"
 import { toast } from "sonner"
 
+import { FileDropzone } from "@/components/shared/file-dropzone"
 import { TextField } from "@/components/shared/text-field"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -42,17 +51,26 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { WEEKDAYS } from "@/config/weekdays"
-import type { ChannelGroup, Role } from "@/lib/bot/server"
-import type { ScheduledMessage } from "@/lib/messages"
 import {
-  messageSchema,
+  dedupeAttachmentName,
+  formatFileSize,
+  isPreviewableImage,
+  MAX_ATTACHMENT_BYTES,
+  MAX_ATTACHMENT_MB,
+  MAX_ATTACHMENTS,
+  normalizeContentType,
+  toAttachmentUrl,
+} from "@/lib/attachments"
+import type { ChannelGroup, Role } from "@/lib/bot/server"
+import type { ScheduledMessageWithAttachments } from "@/lib/messages"
+import {
+  createMessageSchema,
   REPEATS,
   type MessageValues,
 } from "@/lib/validations/message"
 
-import { saveMessageAction } from "../actions"
 import { MESSAGE_GRID } from "./message-grid"
-import { MessagePreview } from "./message-preview"
+import { MessagePreview, type PreviewAttachment } from "./message-preview"
 
 type FormValues = Omit<MessageValues, "embed"> & {
   type: "message" | "embed"
@@ -60,6 +78,36 @@ type FormValues = Omit<MessageValues, "embed"> & {
 }
 
 type FormResolver = Resolver<FormValues, unknown, MessageValues>
+
+type AttachmentItem =
+  | {
+      kind: "saved"
+      key: string
+      id: string
+      fileName: string
+      contentType: string
+      fileSize: number
+      isImage: boolean
+      previewUrl: string
+    }
+  | {
+      kind: "new"
+      key: string
+      file: File
+      fileName: string
+      contentType: string
+      fileSize: number
+      isImage: boolean
+      previewUrl?: string
+    }
+
+type SaveResponse =
+  | { ok: true; id: string; message: string }
+  | {
+      ok: false
+      error: string
+      field?: "channelId" | "time" | "attachments"
+    }
 
 const EMPTY_EMBED: FormValues["embed"] = {
   title: "",
@@ -78,22 +126,24 @@ const REPEAT_LABELS: Record<(typeof REPEATS)[number], string> = {
   monthly: "Every month",
 }
 
-const validateMessage = zodResolver(messageSchema)
-
-const resolver: FormResolver = ({ type, ...values }, context, options) =>
-  validateMessage(
-    { ...values, embed: type === "embed" ? values.embed : null },
-    context,
-    options as unknown as Parameters<typeof validateMessage>[2]
-  ) as ReturnType<FormResolver>
+function createResolver(attachmentCount: number): FormResolver {
+  const validateMessage = zodResolver(createMessageSchema(attachmentCount))
+  return ({ type, ...values }, context, options) =>
+    validateMessage(
+      { ...values, embed: type === "embed" ? values.embed : null },
+      context,
+      options as unknown as Parameters<typeof validateMessage>[2]
+    ) as ReturnType<FormResolver>
+}
 
 type MessageFormProps = {
-  message?: ScheduledMessage
+  message?: ScheduledMessageWithAttachments
   botName: string
   channelGroups: ChannelGroup[]
   roles: Role[]
   timezone: string
   today: string
+  isStorageReady: boolean
 }
 
 export function MessageForm({
@@ -103,8 +153,39 @@ export function MessageForm({
   roles,
   timezone,
   today,
+  isStorageReady,
 }: MessageFormProps) {
   const router = useRouter()
+  const [attachments, setAttachments] = React.useState<AttachmentItem[]>(() =>
+    (message?.attachments ?? []).map((att) => ({
+      kind: "saved",
+      key: `saved:${att.id}`,
+      id: att.id,
+      fileName: att.fileName,
+      contentType: att.contentType,
+      fileSize: att.fileSize,
+      isImage: isPreviewableImage(att.contentType, att.fileName),
+      previewUrl: `/dashboard/messages/attachment/${att.id}`,
+    }))
+  )
+  const [attachmentError, setAttachmentError] = React.useState<string | null>(
+    null
+  )
+  const objectUrlsRef = React.useRef<Set<string>>(new Set())
+
+  React.useEffect(() => {
+    const urls = objectUrlsRef.current
+    return () => {
+      for (const url of urls) URL.revokeObjectURL(url)
+      urls.clear()
+    }
+  }, [])
+
+  const resolver = React.useMemo(
+    () => createResolver(attachments.length),
+    [attachments.length]
+  )
+
   const savedChannel = channelGroups
     .flatMap(({ channels }) => channels)
     .find(({ id }) => id === message?.channelId)
@@ -113,6 +194,9 @@ export function MessageForm({
     register,
     handleSubmit,
     setError,
+    clearErrors,
+    getValues,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<FormValues, unknown, MessageValues>({
     resolver,
@@ -128,7 +212,102 @@ export function MessageForm({
       weekdays: message?.weekdays ?? [],
     },
   })
-  const repeat = useWatch({ control, name: "repeat" })
+  const [type, repeat, embedImageUrl, embedThumbnailUrl] = useWatch({
+    control,
+    name: ["type", "repeat", "embed.imageUrl", "embed.thumbnailUrl"],
+  })
+
+  const totalBytes = attachments.reduce((sum, item) => sum + item.fileSize, 0)
+  const previewAttachments = React.useMemo<PreviewAttachment[]>(
+    () =>
+      attachments.map(({ key, fileName, fileSize, isImage, previewUrl }) => ({
+        key,
+        fileName,
+        fileSize,
+        isImage,
+        previewUrl,
+      })),
+    [attachments]
+  )
+
+  function handleAddFiles(event: React.ChangeEvent<HTMLInputElement>) {
+    const incoming = Array.from(event.target.files ?? [])
+    event.target.value = ""
+    if (incoming.length === 0) return
+
+    setAttachmentError(null)
+    if (attachments.length + incoming.length > MAX_ATTACHMENTS) {
+      setAttachmentError(`Attach up to ${MAX_ATTACHMENTS} files.`)
+      return
+    }
+
+    let nextBytes = totalBytes
+    for (const file of incoming) {
+      if (file.size === 0) {
+        setAttachmentError(`"${file.name}" is empty.`)
+        return
+      }
+      nextBytes += file.size
+    }
+    if (nextBytes > MAX_ATTACHMENT_BYTES) {
+      setAttachmentError(
+        `Attachments can be up to ${MAX_ATTACHMENT_MB} MB in total.`
+      )
+      return
+    }
+
+    const usedNames = new Set(attachments.map((item) => item.fileName))
+    const additions: AttachmentItem[] = incoming.map((file) => {
+      const fileName = dedupeAttachmentName(file.name, usedNames)
+      usedNames.add(fileName)
+      const contentType = normalizeContentType(file.type, fileName)
+      const isImage = isPreviewableImage(contentType, fileName)
+      const previewUrl = isImage ? URL.createObjectURL(file) : undefined
+      if (previewUrl) objectUrlsRef.current.add(previewUrl)
+      return {
+        kind: "new",
+        key: `new:${crypto.randomUUID()}`,
+        file,
+        fileName,
+        contentType,
+        fileSize: file.size,
+        isImage,
+        previewUrl,
+      }
+    })
+
+    setAttachments((prev) => [...prev, ...additions])
+    clearErrors("content")
+  }
+
+  function handleRemoveAttachment(item: AttachmentItem) {
+    setAttachmentError(null)
+    if (item.kind === "new" && item.previewUrl) {
+      URL.revokeObjectURL(item.previewUrl)
+      objectUrlsRef.current.delete(item.previewUrl)
+    }
+    setAttachments((prev) => prev.filter((entry) => entry.key !== item.key))
+
+    const refUrl = toAttachmentUrl(item.fileName)
+    if (getValues("embed.imageUrl") === refUrl) {
+      setValue("embed.imageUrl", "", { shouldDirty: true })
+    }
+    if (getValues("embed.thumbnailUrl") === refUrl) {
+      setValue("embed.thumbnailUrl", "", { shouldDirty: true })
+    }
+  }
+
+  function toggleEmbedImage(
+    field: "embed.imageUrl" | "embed.thumbnailUrl",
+    fileName: string
+  ) {
+    const refUrl = toAttachmentUrl(fileName)
+    const current = getValues(field)
+    setValue(field, current === refUrl ? "" : refUrl, {
+      shouldDirty: true,
+      shouldValidate: true,
+    })
+  }
 
   return (
     <form
@@ -136,14 +315,62 @@ export function MessageForm({
       noValidate
       className={MESSAGE_GRID}
       onSubmit={handleSubmit(async (values) => {
-        const result = await saveMessageAction(message?.id ?? null, values)
-        if (!result.ok) {
-          if (result.field) setError(result.field, { message: result.error })
-          else toast.error(result.error)
+        setAttachmentError(null)
+        const formData = new FormData()
+        const keepAttachmentIds = attachments
+          .filter(
+            (item): item is Extract<AttachmentItem, { kind: "saved" }> =>
+              item.kind === "saved"
+          )
+          .map((item) => item.id)
+
+        formData.set(
+          "payload",
+          JSON.stringify({ ...values, keepAttachmentIds })
+        )
+        for (const item of attachments) {
+          if (item.kind === "new") {
+            formData.append("files", item.file, item.fileName)
+          }
+        }
+
+        let response: Response
+        try {
+          response = await fetch(
+            message ? `/api/messages/${message.id}` : "/api/messages",
+            {
+              method: message ? "PUT" : "POST",
+              body: formData,
+            }
+          )
+        } catch {
+          toast.error("Couldn't reach the server. Try again.")
           return
         }
+
+        let result: SaveResponse | null = null
+        try {
+          result = (await response.json()) as SaveResponse
+        } catch {
+          result = null
+        }
+
+        if (!result?.ok) {
+          const errorMessage =
+            result?.error ?? "Could not save the message. Try again."
+          if (result?.field === "attachments") {
+            setAttachmentError(errorMessage)
+          } else if (result?.field) {
+            setError(result.field, { message: errorMessage })
+          } else {
+            toast.error(errorMessage)
+          }
+          return
+        }
+
         toast.success(result.message)
         router.push("/dashboard/messages")
+        router.refresh()
       })}
     >
       <Card>
@@ -216,17 +443,17 @@ export function MessageForm({
                       </div>
                       <TextField
                         label="Image link (optional)"
-                        type="url"
-                        placeholder="https://"
-                        description="Large image below the text."
+                        type="text"
+                        placeholder="https:// or pick an attached image below"
+                        description="Large image below the text. Paste a link or attach an image below."
                         error={errors.embed?.imageUrl}
                         {...register("embed.imageUrl")}
                       />
                       <TextField
                         label="Thumbnail link (optional)"
-                        type="url"
-                        placeholder="https://"
-                        description="Small image in the top right corner."
+                        type="text"
+                        placeholder="https:// or pick an attached image below"
+                        description="Small image in the top right corner. Paste a link or attach an image below."
                         error={errors.embed?.thumbnailUrl}
                         {...register("embed.thumbnailUrl")}
                       />
@@ -247,6 +474,130 @@ export function MessageForm({
                 </Tabs>
               )}
             />
+
+            <div className="flex flex-col gap-3">
+              {!isStorageReady ? (
+                <Alert>
+                  <HardDriveIcon aria-hidden />
+                  <AlertTitle>File attachments aren&apos;t available</AlertTitle>
+                  <AlertDescription>
+                    Set the S3 variables in .env, then restart the dashboard to
+                    attach files.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <FileDropzone
+                  label="Attachments (optional)"
+                  prompt="Drop files here"
+                  multiple
+                  compact
+                  disabled={isSubmitting || attachments.length >= MAX_ATTACHMENTS}
+                  description={
+                    attachments.length > 0
+                      ? `${attachments.length} of ${MAX_ATTACHMENTS} files · ${formatFileSize(totalBytes)} of ${MAX_ATTACHMENT_MB} MB`
+                      : `Up to ${MAX_ATTACHMENTS} files, ${MAX_ATTACHMENT_MB} MB total.`
+                  }
+                  error={
+                    attachmentError ? { message: attachmentError } : undefined
+                  }
+                  onChange={handleAddFiles}
+                />
+              )}
+
+              {attachments.length > 0 && (
+                <ul className="flex flex-col gap-2">
+                  {attachments.map((item) => {
+                    const refUrl = toAttachmentUrl(item.fileName)
+                    const isEmbedImage = embedImageUrl === refUrl
+                    const isEmbedThumb = embedThumbnailUrl === refUrl
+                    const Icon = item.isImage ? ImageIcon : FileIcon
+
+                    return (
+                      <li
+                        key={item.key}
+                        className="flex flex-wrap items-center gap-2 rounded-md border bg-background px-3 py-2 text-sm"
+                      >
+                        <Icon
+                          className="size-4 shrink-0 text-muted-foreground"
+                          aria-hidden
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate font-medium">
+                            {item.fileName}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            {formatFileSize(item.fileSize)}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {type === "embed" && item.isImage && (
+                            <>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant={isEmbedImage ? "default" : "outline"}
+                                aria-pressed={isEmbedImage}
+                                disabled={isSubmitting}
+                                onClick={() =>
+                                  toggleEmbedImage(
+                                    "embed.imageUrl",
+                                    item.fileName
+                                  )
+                                }
+                              >
+                                Embed image
+                              </Button>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant={isEmbedThumb ? "default" : "outline"}
+                                aria-pressed={isEmbedThumb}
+                                disabled={isSubmitting}
+                                onClick={() =>
+                                  toggleEmbedImage(
+                                    "embed.thumbnailUrl",
+                                    item.fileName
+                                  )
+                                }
+                              >
+                                Thumbnail
+                              </Button>
+                            </>
+                          )}
+                          {item.kind === "saved" && isStorageReady && (
+                            <Button
+                              asChild
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={`Open ${item.fileName}`}
+                            >
+                              <a
+                                href={item.previewUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                <ExternalLinkIcon />
+                              </a>
+                            </Button>
+                          )}
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`Remove ${item.fileName}`}
+                            disabled={isSubmitting}
+                            onClick={() => handleRemoveAttachment(item)}
+                          >
+                            <XIcon />
+                          </Button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+            </div>
+
             <Controller
               control={control}
               name="allowMentions"
@@ -282,6 +633,7 @@ export function MessageForm({
             channelGroups={channelGroups}
             roles={roles}
             timezone={timezone}
+            attachments={previewAttachments}
           />
         </div>
       </div>
@@ -432,7 +784,10 @@ export function MessageForm({
 type LivePreviewProps = Pick<
   MessageFormProps,
   "botName" | "channelGroups" | "roles" | "timezone"
-> & { control: Control<FormValues, unknown, MessageValues> }
+> & {
+  control: Control<FormValues, unknown, MessageValues>
+  attachments: PreviewAttachment[]
+}
 
 /** Separate from the form, so typing only renders the preview again. */
 function LivePreview({
@@ -441,6 +796,7 @@ function LivePreview({
   channelGroups,
   roles,
   timezone,
+  attachments,
 }: LivePreviewProps) {
   const [type, content, embed, date, time] = useWatch({
     control,
@@ -463,6 +819,7 @@ function LivePreview({
       botName={botName}
       content={content}
       embed={type === "embed" ? embed : null}
+      attachments={attachments}
       date={date}
       time={time}
       timezone={timezone}
