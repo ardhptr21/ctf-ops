@@ -5,6 +5,7 @@ import { FileTextIcon, PencilIcon, PlusIcon } from "lucide-react"
 
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -18,6 +19,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { formatDateTime } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
@@ -56,7 +58,8 @@ export default function WriteupsPage() {
 }
 
 async function WriteupForms() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "writeups")) return <ForbiddenPage />
   const [forms, { timezone }] = await Promise.all([listForms(), getSettings()])
 
   return (

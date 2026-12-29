@@ -12,17 +12,50 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import { dashboardNav, type NavGroup } from "@/config/nav"
+import {
+  hasFeature,
+  isAdmin,
+  type Feature,
+  type UserRole,
+} from "@/lib/auth/permissions"
 
 function isActive(pathname: string, href: string) {
   if (href === "/dashboard") return pathname === href
   return pathname === href || pathname.startsWith(`${href}/`)
 }
 
-export function NavMain({ groups = dashboardNav }: { groups?: NavGroup[] }) {
+type NavAccess = {
+  role: UserRole
+  features: Feature[]
+}
+
+function filterGroups(groups: NavGroup[], access?: NavAccess): NavGroup[] {
+  if (!access) return groups
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => {
+        if (item.adminOnly) return isAdmin(access)
+        if (item.feature) return hasFeature(access, item.feature)
+        return true
+      }),
+    }))
+    .filter((group) => group.items.length > 0)
+}
+
+export function NavMain({
+  groups = dashboardNav,
+  access,
+}: {
+  groups?: NavGroup[]
+  access?: NavAccess
+}) {
+  const visibleGroups = filterGroups(groups, access)
+
   return (
     // Routes with an ID in the URL only know their path once they are requested.
-    <Suspense fallback={<NavLinks groups={groups} pathname="" />}>
-      <CurrentNavLinks groups={groups} />
+    <Suspense fallback={<NavLinks groups={visibleGroups} pathname="" />}>
+      <CurrentNavLinks groups={visibleGroups} />
     </Suspense>
   )
 }

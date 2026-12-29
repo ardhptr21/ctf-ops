@@ -1,7 +1,9 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 
 import {
@@ -25,6 +27,7 @@ export default function NewMessagePage() {
 }
 
 async function NewMessage() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "messages")) return <ForbiddenPage />
   return <MessageEditor />
 }

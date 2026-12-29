@@ -10,6 +10,7 @@ import {
 
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -25,6 +26,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { WEEKDAYS } from "@/config/weekdays"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { getBotSettings } from "@/lib/bot/settings"
 import {
@@ -66,7 +68,8 @@ export default function MessagesPage() {
 }
 
 async function Messages() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "messages")) return <ForbiddenPage />
   const [messages, { timezone }, bot] = await Promise.all([
     listMessages(),
     getSettings(),

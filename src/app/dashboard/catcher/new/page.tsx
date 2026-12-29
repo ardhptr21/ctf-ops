@@ -1,8 +1,10 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { generateCatcherToken, getCatcherUrlPrefix } from "@/lib/catcher"
 
@@ -26,7 +28,8 @@ export default function NewCatcherPage() {
 }
 
 async function NewCatcher() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return <ForbiddenPage />
 
   return (
     <CatcherForm

@@ -3,8 +3,10 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { z } from "zod"
 
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { getExternalAuthSettings } from "@/lib/external-auth/settings"
 import { toDateAndTime } from "@/lib/schedule"
@@ -37,7 +39,8 @@ export default function EditWriteupFormPage({
 async function EditWriteupForm({
   params,
 }: Pick<EditWriteupFormPageProps, "params">) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "writeups")) return <ForbiddenPage />
   const id = z.uuid().safeParse((await params).id)
   const form = id.success ? await getForm(id.data) : null
   if (!form) notFound()

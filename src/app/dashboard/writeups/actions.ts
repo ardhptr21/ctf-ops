@@ -4,6 +4,7 @@ import { refresh } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
+import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { toDate } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
@@ -17,7 +18,8 @@ export async function saveFormAction(
   id: unknown,
   input: unknown
 ): Promise<{ error: string; field?: "slug" }> {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "writeups")) return { error: FORBIDDEN_MESSAGE }
 
   const parsedId = z.uuid().nullable().safeParse(id)
   const parsed = writeupFormSchema.safeParse(input)
@@ -42,7 +44,8 @@ export async function saveFormAction(
 }
 
 export async function deleteFormAction(id: string) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "writeups")) return { error: FORBIDDEN_MESSAGE }
   if (!z.uuid().safeParse(id).success) return
 
   try {
@@ -55,7 +58,8 @@ export async function deleteFormAction(id: string) {
 }
 
 export async function deleteSubmissionAction(id: string) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "writeups")) return { error: FORBIDDEN_MESSAGE }
   if (!z.uuid().safeParse(id).success) return
 
   try {

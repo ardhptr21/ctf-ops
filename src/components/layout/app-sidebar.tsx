@@ -27,7 +27,9 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
         </Link>
       </SidebarHeader>
       <SidebarContent>
-        <NavMain />
+        <Suspense fallback={<NavSkeleton />}>
+          <CurrentNav />
+        </Suspense>
       </SidebarContent>
       <SidebarFooter>
         <Suspense fallback={<Skeleton className="h-12 w-full" />}>
@@ -39,7 +41,22 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
   )
 }
 
+async function CurrentNav() {
+  const { role, features } = await requireUser()
+  return <NavMain access={{ role, features }} />
+}
+
 async function CurrentUserMenu() {
   const { name, email } = await requireUser()
   return <UserMenu name={name} email={email} />
+}
+
+function NavSkeleton() {
+  return (
+    <div className="flex flex-col gap-2 p-2">
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-8 w-full" />
+      <Skeleton className="h-8 w-full" />
+    </div>
+  )
 }

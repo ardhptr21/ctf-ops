@@ -10,6 +10,7 @@ import {
   normalizeContentType,
   parseAttachmentUrl,
 } from "@/lib/attachments"
+import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { getCurrentUser } from "@/lib/auth/session"
 import { getChannelGroups, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
 import { isSameOrigin } from "@/lib/http"
@@ -43,6 +44,7 @@ export async function handleSaveMessage(
 
   const user = await getCurrentUser()
   if (!user) return fail(401, "Sign in to continue.")
+  if (!hasFeature(user, "messages")) return fail(403, FORBIDDEN_MESSAGE)
 
   let formData: FormData
   try {

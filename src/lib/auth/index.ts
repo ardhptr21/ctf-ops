@@ -15,6 +15,22 @@ export const auth = betterAuth({
   baseURL: env.BETTER_AUTH_URL,
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, { provider: "pg", schema, usePlural: true }),
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "member",
+        input: false,
+      },
+      features: {
+        type: "string[]",
+        required: false,
+        defaultValue: [],
+        input: false,
+      },
+    },
+  },
   emailAndPassword: {
     enabled: true,
     // Accounts are never self-service. The first one is created in /setup.

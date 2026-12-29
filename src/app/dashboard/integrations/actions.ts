@@ -3,6 +3,7 @@
 import { refresh } from "next/cache"
 import { z } from "zod"
 
+import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { verifyRctfClient } from "@/lib/external-auth/rctf"
 import {
@@ -24,7 +25,10 @@ type SaveResult =
 export async function saveExternalAuthAction(
   input: unknown
 ): Promise<SaveResult> {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "integrations")) {
+    return { ok: false, error: FORBIDDEN_MESSAGE }
+  }
 
   const existing = await getExternalAuthSettings()
   const parsed = createExternalAuthSchema(existing.hasSecret).safeParse(input)
@@ -76,7 +80,10 @@ export type TestConnectionResult =
 export async function testExternalAuthAction(
   input: unknown
 ): Promise<TestConnectionResult> {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "integrations")) {
+    return { ok: false, error: FORBIDDEN_MESSAGE }
+  }
 
   const parsed = testConnectionSchema.safeParse(input)
   if (!parsed.success) {
@@ -94,13 +101,15 @@ export async function testExternalAuthAction(
 }
 
 export async function clearExternalAuthAction() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "integrations")) return { error: FORBIDDEN_MESSAGE }
   await clearExternalAuthSettings()
   refresh()
 }
 
 export async function revokeParticipantSessionsAction() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "integrations")) return { error: FORBIDDEN_MESSAGE }
   await clearAllParticipantSessions()
   refresh()
 }

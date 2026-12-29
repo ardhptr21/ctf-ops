@@ -6,6 +6,7 @@ import { PencilIcon, PlusIcon, RadarIcon } from "lucide-react"
 import { CopyButton } from "@/components/shared/copy-button"
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { Button } from "@/components/ui/button"
@@ -19,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { getCatcherUrl, listCatchers } from "@/lib/catcher"
 import { formatDateTime } from "@/lib/schedule"
@@ -55,7 +57,8 @@ export default function CatcherPage() {
 }
 
 async function Catchers() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return <ForbiddenPage />
   const [catchers, { timezone }] = await Promise.all([
     listCatchers(),
     getSettings(),

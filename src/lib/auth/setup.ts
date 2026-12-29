@@ -32,7 +32,7 @@ export async function createFirstUser({
     if (existing) return false
 
     const userId = crypto.randomUUID()
-    await tx.insert(users).values({ id: userId, name, email })
+    await tx.insert(users).values({ id: userId, name, email, role: "admin" })
     await tx.insert(accounts).values({
       id: crypto.randomUUID(),
       userId,

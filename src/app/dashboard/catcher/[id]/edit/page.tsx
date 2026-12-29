@@ -3,8 +3,10 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { z } from "zod"
 
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { getCatcher, getCatcherUrlPrefix } from "@/lib/catcher"
 
@@ -32,7 +34,8 @@ export default function EditCatcherPage({ params }: EditCatcherPageProps) {
 async function EditCatcher({
   params,
 }: Pick<EditCatcherPageProps, "params">) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return <ForbiddenPage />
   const id = z.uuid().safeParse((await params).id)
   const catcher = id.success ? await getCatcher(id.data) : null
   if (!catcher) notFound()

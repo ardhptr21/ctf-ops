@@ -71,6 +71,13 @@
       "when": 1798521151141,
       "tag": "0009_writeup_max_versions",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798557727329,
+      "tag": "0010_user_access_control",
+      "breakpoints": true
     }
   ]
 }

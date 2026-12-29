@@ -5,19 +5,33 @@ import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 
 import { auth } from "@/lib/auth"
+import {
+  normalizeFeatures,
+  normalizeRole,
+  type Feature,
+  type UserRole,
+} from "@/lib/auth/permissions"
 
-type CurrentUser = {
+export type CurrentUser = {
   id: string
   name: string
   email: string
+  role: UserRole
+  features: Feature[]
 }
 
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await auth.api.getSession({ headers: await headers() })
   if (!session) return null
 
-  const { id, name, email } = session.user
-  return { id, name, email }
+  const { id, name, email, role, features } = session.user
+  return {
+    id,
+    name,
+    email,
+    role: normalizeRole(role),
+    features: normalizeFeatures(features),
+  }
 })
 
 /**

@@ -11,6 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
+import { USER_ROLES, type Feature } from "@/lib/auth/permissions"
 import { CATCHER_CONTENT_TYPES } from "@/lib/validations/catcher"
 import { EXTERNAL_AUTH_PROVIDERS } from "@/lib/validations/external-auth"
 import { REPEATS, type MessageValues } from "@/lib/validations/message"
@@ -32,6 +33,8 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  role: text("role", { enum: USER_ROLES }).notNull().default("member"),
+  features: text("features").array().$type<Feature[]>().notNull().default([]),
   createdAt,
   updatedAt,
 })

@@ -4,6 +4,7 @@ import { refresh } from "next/cache"
 import { redirect } from "next/navigation"
 import { z } from "zod"
 
+import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import {
   clearCatcherHits,
@@ -19,7 +20,8 @@ export async function saveCatcherAction(
   id: unknown,
   input: unknown
 ): Promise<{ error: string; field?: "token" }> {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return { error: FORBIDDEN_MESSAGE }
 
   const parsedId = z.uuid().nullable().safeParse(id)
   const parsed = catcherSchema.safeParse(input)
@@ -37,7 +39,8 @@ export async function saveCatcherAction(
 }
 
 export async function toggleCatcherAction(id: unknown, enabled: unknown) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return { error: FORBIDDEN_MESSAGE }
 
   const parsedId = z.uuid().safeParse(id)
   const parsedEnabled = z.boolean().safeParse(enabled)
@@ -52,7 +55,8 @@ export async function toggleCatcherAction(id: unknown, enabled: unknown) {
 }
 
 export async function deleteCatcherAction(id: string) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return { error: FORBIDDEN_MESSAGE }
   if (!z.uuid().safeParse(id).success) return
 
   await deleteCatcher(id)
@@ -60,7 +64,8 @@ export async function deleteCatcherAction(id: string) {
 }
 
 export async function deleteCatcherHitAction(id: string) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return { error: FORBIDDEN_MESSAGE }
   if (!z.uuid().safeParse(id).success) return
 
   await deleteCatcherHit(id)
@@ -68,7 +73,8 @@ export async function deleteCatcherHitAction(id: string) {
 }
 
 export async function clearCatcherHitsAction(catcherId: string) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return { error: FORBIDDEN_MESSAGE }
   if (!z.uuid().safeParse(catcherId).success) return
 
   await clearCatcherHits(catcherId)

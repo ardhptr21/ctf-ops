@@ -3,6 +3,7 @@
 import { refresh } from "next/cache"
 import { z } from "zod"
 
+import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { lookupBot } from "@/lib/bot/discord"
 import { getServers, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
@@ -15,7 +16,8 @@ type ActionResult = { error?: string }
 export async function saveBotTokenAction(
   input: unknown
 ): Promise<ActionResult> {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "bot")) return { error: FORBIDDEN_MESSAGE }
 
   const parsed = botTokenSchema.safeParse(input)
   if (!parsed.success) return { error: parsed.error.issues[0]?.message }
@@ -50,7 +52,8 @@ export async function saveBotTokenAction(
 export async function setBotEnabledAction(
   input: unknown
 ): Promise<ActionResult> {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "bot")) return { error: FORBIDDEN_MESSAGE }
 
   const enabled = z.boolean().safeParse(input)
   if (!enabled.success) return { error: "Couldn't change the bot. Try again." }
@@ -63,7 +66,8 @@ export async function setBotEnabledAction(
 }
 
 export async function saveServerAction(input: unknown): Promise<ActionResult> {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "bot")) return { error: FORBIDDEN_MESSAGE }
 
   const servers = await getServers()
   if (!servers.ok) return { error: SERVER_ERROR_MESSAGES[servers.error] }

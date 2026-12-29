@@ -7,6 +7,7 @@ import { z } from "zod"
 
 import { CopyButton } from "@/components/shared/copy-button"
 import { EmptyState } from "@/components/shared/empty-state"
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -20,6 +21,7 @@ import {
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatFileSize } from "@/lib/attachments"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { getExternalAuthSettings } from "@/lib/external-auth/settings"
 import { formatDateTime } from "@/lib/schedule"
@@ -57,7 +59,8 @@ export default function SubmissionsPage({ params }: SubmissionsPageProps) {
 }
 
 async function Submissions({ params }: Pick<SubmissionsPageProps, "params">) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "writeups")) return <ForbiddenPage />
   const id = z.uuid().safeParse((await params).id)
   const form = id.success ? await getForm(id.data) : null
   if (!form) notFound()

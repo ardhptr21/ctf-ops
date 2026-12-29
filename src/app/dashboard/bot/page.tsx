@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import {
   Card,
@@ -10,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { getServers, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
 import { getBotSettings } from "@/lib/bot/settings"
@@ -41,7 +43,8 @@ export default function BotSettingsPage() {
 }
 
 async function Settings() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "bot")) return <ForbiddenPage />
   const settings = await getBotSettings()
 
   return (

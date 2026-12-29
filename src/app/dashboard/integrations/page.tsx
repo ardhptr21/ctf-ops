@@ -2,9 +2,11 @@ import { Suspense } from "react"
 import type { Metadata } from "next"
 import { KeyRoundIcon } from "lucide-react"
 
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import {
   getExternalAuthSettings,
@@ -35,7 +37,8 @@ export default function IntegrationsPage() {
 }
 
 async function Integrations() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "integrations")) return <ForbiddenPage />
   const settings = await getExternalAuthSettings()
 
   return (

@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import {
   Card,
@@ -10,6 +11,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { listTimeZones } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
@@ -38,7 +40,8 @@ export default function GeneralSettingsPage() {
 }
 
 async function TimezoneCard() {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "settings")) return <ForbiddenPage />
   const { timezone } = await getSettings()
 
   return (

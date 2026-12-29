@@ -3,7 +3,9 @@ import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { z } from "zod"
 
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { getMessage } from "@/lib/messages"
 
@@ -30,7 +32,8 @@ export default function EditMessagePage({ params }: EditMessagePageProps) {
 }
 
 async function EditMessage({ params }: Pick<EditMessagePageProps, "params">) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "messages")) return <ForbiddenPage />
   const id = z.uuid().safeParse((await params).id)
   const message = id.success ? await getMessage(id.data) : null
   if (!message) notFound()

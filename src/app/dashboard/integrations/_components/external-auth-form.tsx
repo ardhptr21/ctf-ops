@@ -98,13 +98,15 @@ export function ExternalAuthCard({
 
   function handleRevokeSessions() {
     startRevoke(async () => {
-      await revokeParticipantSessionsAction()
-      toast.success("All participant sessions signed out")
+      const result = await revokeParticipantSessionsAction()
+      if (result?.error) toast.error(result.error)
+      else toast.success("All participant sessions signed out")
     })
   }
 
   async function handleClearConfig() {
-    await clearExternalAuthAction()
+    const result = await clearExternalAuthAction()
+    if (result?.error) return result
     reset({
       baseUrl: "",
       clientId: "",

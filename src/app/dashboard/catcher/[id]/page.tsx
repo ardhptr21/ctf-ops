@@ -13,6 +13,7 @@ import { z } from "zod"
 
 import { CopyButton } from "@/components/shared/copy-button"
 import { EmptyState } from "@/components/shared/empty-state"
+import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
 import { StatCard } from "@/components/shared/stat-card"
 import { StatusBadge } from "@/components/shared/status-badge"
@@ -26,6 +27,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import {
   getCatcher,
@@ -61,7 +63,8 @@ export default function CatcherDetailPage({ params }: CatcherDetailPageProps) {
 async function CatcherDetail({
   params,
 }: Pick<CatcherDetailPageProps, "params">) {
-  await requireUser()
+  const user = await requireUser()
+  if (!hasFeature(user, "catcher")) return <ForbiddenPage />
   const id = z.uuid().safeParse((await params).id)
   const catcher = id.success ? await getCatcher(id.data) : null
   if (!catcher) notFound()
