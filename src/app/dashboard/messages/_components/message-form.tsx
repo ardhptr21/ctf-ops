@@ -9,6 +9,7 @@ import {
   FileIcon,
   HardDriveIcon,
   ImageIcon,
+  SendIcon,
   XIcon,
 } from "lucide-react"
 import {
@@ -66,6 +67,7 @@ import type { ScheduledMessageWithAttachments } from "@/lib/messages"
 import {
   createMessageSchema,
   REPEATS,
+  type MessageSaveMode,
   type MessageValues,
 } from "@/lib/validations/message"
 
@@ -74,6 +76,7 @@ import { MessagePreview, type PreviewAttachment } from "./message-preview"
 
 type FormValues = Omit<MessageValues, "embed"> & {
   type: "message" | "embed"
+  saveMode: MessageSaveMode
   embed: NonNullable<MessageValues["embed"]>
 }
 
@@ -127,18 +130,22 @@ const REPEAT_LABELS: Record<(typeof REPEATS)[number], string> = {
 }
 
 function createResolver(attachmentCount: number): FormResolver {
-  const validateMessage = zodResolver(createMessageSchema(attachmentCount))
-  return ({ type, ...values }, context, options) =>
-    validateMessage(
+  return ({ type, saveMode, ...values }, context, options) => {
+    const validateMessage = zodResolver(
+      createMessageSchema(attachmentCount, saveMode)
+    )
+    return validateMessage(
       { ...values, embed: type === "embed" ? values.embed : null },
       context,
       options as unknown as Parameters<typeof validateMessage>[2]
     ) as ReturnType<FormResolver>
+  }
 }
 
 type MessageFormProps = {
   message?: ScheduledMessageWithAttachments
   botName: string
+  isBotOnline: boolean
   channelGroups: ChannelGroup[]
   roles: Role[]
   timezone: string
@@ -149,6 +156,7 @@ type MessageFormProps = {
 export function MessageForm({
   message,
   botName,
+  isBotOnline,
   channelGroups,
   roles,
   timezone,
@@ -171,6 +179,8 @@ export function MessageForm({
   const [attachmentError, setAttachmentError] = React.useState<string | null>(
     null
   )
+  const [submittingMode, setSubmittingMode] =
+    React.useState<MessageSaveMode | null>(null)
   const objectUrlsRef = React.useRef<Set<string>>(new Set())
 
   React.useEffect(() => {
@@ -202,11 +212,12 @@ export function MessageForm({
     resolver,
     defaultValues: {
       type: message?.embed ? "embed" : "message",
+      saveMode: "schedule",
       content: message?.content ?? "",
       embed: message?.embed ?? EMPTY_EMBED,
       allowMentions: message?.allowMentions ?? false,
       channelId: savedChannel?.id ?? "",
-      date: message?.date ?? today,
+      date: message ? message.date : today,
       time: message?.time ?? "",
       repeat: message?.repeat ?? "none",
       weekdays: message?.weekdays ?? [],
@@ -309,69 +320,85 @@ export function MessageForm({
     })
   }
 
+  async function submitValues(values: MessageValues, mode: MessageSaveMode) {
+    setSubmittingMode(mode)
+    setAttachmentError(null)
+    try {
+      const formData = new FormData()
+      const keepAttachmentIds = attachments
+        .filter(
+          (item): item is Extract<AttachmentItem, { kind: "saved" }> =>
+            item.kind === "saved"
+        )
+        .map((item) => item.id)
+
+      formData.set(
+        "payload",
+        JSON.stringify({ ...values, keepAttachmentIds, mode })
+      )
+      for (const item of attachments) {
+        if (item.kind === "new") {
+          formData.append("files", item.file, item.fileName)
+        }
+      }
+
+      let response: Response
+      try {
+        response = await fetch(
+          message ? `/api/messages/${message.id}` : "/api/messages",
+          {
+            method: message ? "PUT" : "POST",
+            body: formData,
+          }
+        )
+      } catch {
+        toast.error("Couldn't reach the server. Try again.")
+        return
+      }
+
+      let result: SaveResponse | null = null
+      try {
+        result = (await response.json()) as SaveResponse
+      } catch {
+        result = null
+      }
+
+      if (!result?.ok) {
+        const errorMessage =
+          result?.error ?? "Could not save the message. Try again."
+        if (result?.field === "attachments") {
+          setAttachmentError(errorMessage)
+        } else if (result?.field) {
+          setError(result.field, { message: errorMessage })
+        } else {
+          toast.error(errorMessage)
+        }
+        return
+      }
+
+      toast.success(result.message)
+      router.push("/dashboard/messages")
+      router.refresh()
+    } finally {
+      setSubmittingMode(null)
+    }
+  }
+
+  function submitAs(mode: MessageSaveMode) {
+    setValue("saveMode", mode)
+    clearErrors(["date", "time", "weekdays"])
+    void handleSubmit((values) => submitValues(values, mode))()
+  }
+
   return (
     <form
       method="post"
       noValidate
       className={MESSAGE_GRID}
-      onSubmit={handleSubmit(async (values) => {
-        setAttachmentError(null)
-        const formData = new FormData()
-        const keepAttachmentIds = attachments
-          .filter(
-            (item): item is Extract<AttachmentItem, { kind: "saved" }> =>
-              item.kind === "saved"
-          )
-          .map((item) => item.id)
-
-        formData.set(
-          "payload",
-          JSON.stringify({ ...values, keepAttachmentIds })
-        )
-        for (const item of attachments) {
-          if (item.kind === "new") {
-            formData.append("files", item.file, item.fileName)
-          }
-        }
-
-        let response: Response
-        try {
-          response = await fetch(
-            message ? `/api/messages/${message.id}` : "/api/messages",
-            {
-              method: message ? "PUT" : "POST",
-              body: formData,
-            }
-          )
-        } catch {
-          toast.error("Couldn't reach the server. Try again.")
-          return
-        }
-
-        let result: SaveResponse | null = null
-        try {
-          result = (await response.json()) as SaveResponse
-        } catch {
-          result = null
-        }
-
-        if (!result?.ok) {
-          const errorMessage =
-            result?.error ?? "Could not save the message. Try again."
-          if (result?.field === "attachments") {
-            setAttachmentError(errorMessage)
-          } else if (result?.field) {
-            setError(result.field, { message: errorMessage })
-          } else {
-            toast.error(errorMessage)
-          }
-          return
-        }
-
-        toast.success(result.message)
-        router.push("/dashboard/messages")
-        router.refresh()
-      })}
+      onSubmit={(event) => {
+        setValue("saveMode", "schedule")
+        void handleSubmit((values) => submitValues(values, "schedule"))(event)
+      }}
     >
       <Card>
         <CardHeader>
@@ -644,7 +671,8 @@ export function MessageForm({
             <h2>Channel and time</h2>
           </CardTitle>
           <CardDescription>
-            Times are in {timezone}. Change this in{" "}
+            Times are in {timezone} (optional when saving a draft or sending
+            now). Change this in{" "}
             <Link
               href="/dashboard/settings"
               className="underline underline-offset-4"
@@ -771,8 +799,54 @@ export function MessageForm({
 
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Saving…" : message ? "Save changes" : "Schedule"}
+          {isSubmitting && submittingMode === "schedule"
+            ? "Saving…"
+            : message?.state === "paused"
+              ? "Save & resume"
+              : message && message.state !== "draft"
+                ? "Save changes"
+                : "Schedule"}
         </Button>
+
+        {(!message || message.state === "draft") && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSubmitting}
+            onClick={() => submitAs("draft")}
+          >
+            {isSubmitting && submittingMode === "draft"
+              ? "Saving…"
+              : "Save draft"}
+          </Button>
+        )}
+
+        {message?.state === "paused" && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSubmitting}
+            onClick={() => submitAs("paused")}
+          >
+            {isSubmitting && submittingMode === "paused"
+              ? "Saving…"
+              : "Save paused"}
+          </Button>
+        )}
+
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSubmitting || !isBotOnline}
+          title={isBotOnline ? undefined : "Bot is offline"}
+          onClick={() => submitAs("send_now")}
+        >
+          <SendIcon data-icon="inline-start" />
+          {isSubmitting && submittingMode === "send_now"
+            ? "Sending…"
+            : "Send now"}
+        </Button>
+
         <Button asChild variant="outline">
           <Link href="/dashboard/messages">Cancel</Link>
         </Button>

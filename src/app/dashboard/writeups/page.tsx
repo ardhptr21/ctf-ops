@@ -6,6 +6,7 @@ import { FileTextIcon, PencilIcon, PlusIcon } from "lucide-react"
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ForbiddenPage } from "@/components/shared/forbidden-page"
+import { Highlight } from "@/components/shared/highlight"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -146,7 +147,19 @@ async function WriteupForms() {
 }
 
 function getDeleteWarning(title: string, teams: number) {
-  if (teams === 0) return `"${title}" and its public page will be deleted.`
+  if (teams === 0) {
+    return (
+      <>
+        <Highlight>{title}</Highlight> and its public page will be deleted.
+      </>
+    )
+  }
   const owners = teams === 1 ? "1 team" : `${teams} teams`
-  return `"${title}" and all writeups from ${owners} will be deleted. This can't be undone.`
+  return (
+    <>
+      <Highlight>{title}</Highlight> and all writeups from{" "}
+      <Highlight>{owners}</Highlight> will be deleted. This can&apos;t be
+      undone.
+    </>
+  )
 }

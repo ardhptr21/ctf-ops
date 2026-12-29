@@ -1,7 +1,7 @@
 import "server-only"
 
 import { cache } from "react"
-import { eq, isNotNull } from "drizzle-orm"
+import { and, eq, isNotNull } from "drizzle-orm"
 
 import { db } from "@/db"
 import { scheduledMessages, settings } from "@/db/schema"
@@ -34,7 +34,12 @@ export async function saveTimezone(timezone: string) {
     const messages = await tx
       .select()
       .from(scheduledMessages)
-      .where(isNotNull(scheduledMessages.nextRunAt))
+      .where(
+        and(
+          eq(scheduledMessages.state, "active"),
+          isNotNull(scheduledMessages.nextRunAt)
+        )
+      )
       .for("update")
     for (const message of messages) {
       const nextRunAt = getNextRun(message, timezone, now)

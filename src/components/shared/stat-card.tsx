@@ -28,7 +28,7 @@ export function StatCard({
           <Icon className="size-4 text-muted-foreground group-data-[variant=featured]/card:text-on-dark-muted group-data-[variant=spotlight]/card:text-white/75" />
         )}
       </div>
-      <div className="font-display text-4xl leading-none font-bold tabular-nums">
+      <div className="font-display text-4xl leading-none font-bold text-lime tabular-nums">
         {value}
       </div>
       {hint && (

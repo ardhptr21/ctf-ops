@@ -3,6 +3,7 @@
 import { Trash2Icon } from "lucide-react"
 
 import { ConfirmButton } from "@/components/shared/confirm-button"
+import { Highlight } from "@/components/shared/highlight"
 import { Button } from "@/components/ui/button"
 
 import { clearCatcherHitsAction } from "../actions"
@@ -29,7 +30,13 @@ export function ClearHitsButton({
         </Button>
       }
       title="Clear all hits?"
-      description={`All ${count} for "${catcherName}" will be deleted. The trap URL stays active.`}
+      description={
+        <>
+          All <Highlight>{count}</Highlight> for{" "}
+          <Highlight>{catcherName}</Highlight> will be deleted. The trap URL
+          stays active.
+        </>
+      }
       confirmLabel="Clear hits"
       pendingLabel="Clearing…"
       successMessage="Hits cleared"

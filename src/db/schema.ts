@@ -14,7 +14,11 @@ import {
 import { USER_ROLES, type Feature } from "@/lib/auth/permissions"
 import { CATCHER_CONTENT_TYPES } from "@/lib/validations/catcher"
 import { EXTERNAL_AUTH_PROVIDERS } from "@/lib/validations/external-auth"
-import { REPEATS, type MessageValues } from "@/lib/validations/message"
+import {
+  MESSAGE_STATES,
+  REPEATS,
+  type MessageValues,
+} from "@/lib/validations/message"
 
 const createdAt = timestamp("created_at", { withTimezone: true })
   .notNull()
@@ -153,14 +157,17 @@ export const scheduledMessages = pgTable("scheduled_messages", {
   allowMentions: boolean("allow_mentions").notNull().default(false),
 
   // Wall-clock schedule. For repeating messages, `date` is the first day it can
-  // be sent.
+  // be sent. May be empty on drafts or immediate-only messages.
   date: text("date").notNull(),
   time: text("time").notNull(),
   repeat: text("repeat", { enum: REPEATS }).notNull(),
   weekdays: integer("weekdays").array().notNull(),
 
+  state: text("state", { enum: MESSAGE_STATES }).notNull().default("active"),
   /** Derived from the schedule and the timezone. Null when nothing is left. */
   nextRunAt: timestamp("next_run_at", { withTimezone: true }),
+  /** Queued immediate send or retry, claimed by the bot on its next tick. */
+  sendNowAt: timestamp("send_now_at", { withTimezone: true }),
   lastRunAt: timestamp("last_run_at", { withTimezone: true }),
   lastResult: text("last_result", {
     enum: ["sending", "sent", "missed", "failed"],

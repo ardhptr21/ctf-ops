@@ -6,6 +6,7 @@ import { PencilIcon, PlusIcon, UsersIcon } from "lucide-react"
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ForbiddenPage } from "@/components/shared/forbidden-page"
+import { Highlight } from "@/components/shared/highlight"
 import { PageHeader } from "@/components/shared/page-header"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -135,7 +136,13 @@ async function UsersList() {
                       <DeleteButton
                         label={`Delete "${name}"`}
                         title="Delete this user?"
-                        description={`"${name}" (${email}) will be signed out and lose access to the dashboard.`}
+                        description={
+                          <>
+                            <Highlight>{name}</Highlight> (
+                            <Highlight mono>{email}</Highlight>) will be signed
+                            out and lose access to the dashboard.
+                          </>
+                        }
                         successMessage="User deleted"
                         action={deleteUserAction.bind(null, id)}
                       />

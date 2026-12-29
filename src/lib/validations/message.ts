@@ -1,6 +1,16 @@
 import { z } from "zod"
 
 export const REPEATS = ["none", "daily", "weekly", "monthly"] as const
+export const MESSAGE_STATES = ["active", "draft", "paused"] as const
+export type MessageState = (typeof MESSAGE_STATES)[number]
+
+export const MESSAGE_SAVE_MODES = [
+  "schedule",
+  "draft",
+  "paused",
+  "send_now",
+] as const
+export type MessageSaveMode = (typeof MESSAGE_SAVE_MODES)[number]
 
 const optionalUrl = z.literal("").or(
   z.url({
@@ -29,20 +39,28 @@ const embedSchema = z.object({
   footer: z.string().trim().max(500, "Use 500 characters or fewer."),
 })
 
+const optionalDate = z.literal("").or(z.iso.date("Choose a date."))
+const optionalTime = z
+  .literal("")
+  .or(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time."))
+
 const messageBaseSchema = z.object({
   content: z.string().trim().max(2000, "Use 2,000 characters or fewer."),
   embed: embedSchema.nullable(),
   allowMentions: z.boolean(),
   channelId: z.string().regex(/^\d{17,20}$/, "Choose a channel."),
-  date: z.iso.date("Choose a date."),
-  time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Choose a time."),
+  date: optionalDate,
+  time: optionalTime,
   repeat: z.enum(REPEATS),
   weekdays: z.array(z.int().min(1).max(7)).max(7),
 })
 
-export function createMessageSchema(attachmentCount = 0) {
+export function createMessageSchema(
+  attachmentCount = 0,
+  mode: MessageSaveMode = "schedule"
+) {
   return messageBaseSchema.superRefine(
-    ({ content, embed, repeat, weekdays }, context) => {
+    ({ content, embed, date, time, repeat, weekdays }, context) => {
       if (!embed && !content && attachmentCount === 0) {
         context.addIssue({
           code: "custom",
@@ -57,12 +75,28 @@ export function createMessageSchema(attachmentCount = 0) {
           message: "Add a title, a description, or an image.",
         })
       }
-      if (repeat === "weekly" && weekdays.length === 0) {
-        context.addIssue({
-          code: "custom",
-          path: ["weekdays"],
-          message: "Choose at least one day.",
-        })
+      if (mode === "schedule") {
+        if (!date) {
+          context.addIssue({
+            code: "custom",
+            path: ["date"],
+            message: "Choose a date.",
+          })
+        }
+        if (!time) {
+          context.addIssue({
+            code: "custom",
+            path: ["time"],
+            message: "Choose a time.",
+          })
+        }
+        if (repeat === "weekly" && weekdays.length === 0) {
+          context.addIssue({
+            code: "custom",
+            path: ["weekdays"],
+            message: "Choose at least one day.",
+          })
+        }
       }
     }
   )

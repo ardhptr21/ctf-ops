@@ -78,6 +78,13 @@
       "when": 1798557727329,
       "tag": "0010_user_access_control",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798559605029,
+      "tag": "0011_message_lifecycle",
+      "breakpoints": true
     }
   ]
 }

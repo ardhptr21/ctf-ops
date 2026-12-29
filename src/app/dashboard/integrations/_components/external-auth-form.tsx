@@ -16,6 +16,7 @@ import { toast } from "sonner"
 
 import { ConfirmButton } from "@/components/shared/confirm-button"
 import { CopyButton } from "@/components/shared/copy-button"
+import { Highlight } from "@/components/shared/highlight"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { TextField } from "@/components/shared/text-field"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -333,7 +334,12 @@ export function ExternalAuthCard({
                   </Button>
                 }
                 title="Remove rCTF External Auth?"
-                description="Deletes the saved credentials and signs out all participants."
+                description={
+                  <>
+                    Deletes the saved <Highlight>rCTF External Auth</Highlight>{" "}
+                    credentials and signs out all participants.
+                  </>
+                }
                 confirmLabel="Remove"
                 pendingLabel="Removing…"
                 successMessage="External Auth configuration removed"

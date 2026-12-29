@@ -15,6 +15,8 @@ export function getNextRun(
   timeZone: string,
   after: Date
 ): Date | null {
+  if (!schedule.date || !schedule.time) return null
+  if (schedule.repeat === "weekly" && schedule.weekdays.length === 0) return null
   const start = Temporal.PlainDate.from(schedule.date)
   const plainTime = Temporal.PlainTime.from(schedule.time)
   const today = Temporal.Instant.fromEpochMilliseconds(after.getTime())

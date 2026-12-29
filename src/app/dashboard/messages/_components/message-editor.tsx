@@ -52,6 +52,7 @@ export async function MessageEditor({ message }: MessageEditorProps) {
     <MessageForm
       message={message}
       botName={bot.name ?? "Bot"}
+      isBotOnline={bot.state === "online"}
       channelGroups={channels.data.groups}
       roles={roles}
       timezone={timezone}

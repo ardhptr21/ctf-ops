@@ -6,6 +6,7 @@ import { KeyRoundIcon } from "lucide-react"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 
+import { Highlight } from "@/components/shared/highlight"
 import { TextField } from "@/components/shared/text-field"
 import { Button } from "@/components/ui/button"
 import {
@@ -78,8 +79,8 @@ export function ResetPasswordDialog({
         <DialogHeader>
           <DialogTitle>Reset password</DialogTitle>
           <DialogDescription className="wrap-anywhere">
-            Set a new password for {userName}. Their existing sessions will be
-            signed out.
+            Set a new password for <Highlight>{userName}</Highlight>. Their
+            existing sessions will be signed out.
           </DialogDescription>
         </DialogHeader>
         <form

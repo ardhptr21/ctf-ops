@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 type DeleteButtonProps = {
   label: string
   title: string
-  description: string
+  description: React.ReactNode
   successMessage: string
   action: () => Promise<{ error?: string } | void>
 }

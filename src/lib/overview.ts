@@ -1,6 +1,6 @@
 import "server-only"
 
-import { asc, desc, eq, isNotNull, sql } from "drizzle-orm"
+import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm"
 
 import { db } from "@/db"
 import {
@@ -82,7 +82,7 @@ async function getMessagesOverview(): Promise<MessagesOverview> {
     db
       .select({
         total: sql<number>`count(*)::int`,
-        queued: sql<number>`count(*) filter (where ${scheduledMessages.nextRunAt} is not null)::int`,
+        queued: sql<number>`count(*) filter (where ${scheduledMessages.state} = 'active' and ${scheduledMessages.nextRunAt} is not null)::int`,
         attention: sql<number>`count(*) filter (where ${scheduledMessages.lastResult} in ('failed', 'missed'))::int`,
       })
       .from(scheduledMessages),
@@ -95,7 +95,12 @@ async function getMessagesOverview(): Promise<MessagesOverview> {
         nextRunAt: scheduledMessages.nextRunAt,
       })
       .from(scheduledMessages)
-      .where(isNotNull(scheduledMessages.nextRunAt))
+      .where(
+        and(
+          eq(scheduledMessages.state, "active"),
+          isNotNull(scheduledMessages.nextRunAt)
+        )
+      )
       .orderBy(asc(scheduledMessages.nextRunAt))
       .limit(FEED_LIMIT),
   ])

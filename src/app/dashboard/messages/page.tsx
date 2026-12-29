@@ -1,14 +1,8 @@
 import { Suspense } from "react"
 import type { Metadata } from "next"
 import Link from "next/link"
-import {
-  CalendarClockIcon,
-  PaperclipIcon,
-  PencilIcon,
-  PlusIcon,
-} from "lucide-react"
+import { CalendarClockIcon, PaperclipIcon, PlusIcon } from "lucide-react"
 
-import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ForbiddenPage } from "@/components/shared/forbidden-page"
 import { PageHeader } from "@/components/shared/page-header"
@@ -37,8 +31,8 @@ import { formatDateTime } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
 
 import { AutoRefresh } from "../_components/auto-refresh"
-import { MessageStatus } from "./_components/message-status"
-import { deleteMessageAction } from "./actions"
+import { MessageRowActions } from "./_components/message-row-actions"
+import { getMessageStatus, MessageStatus } from "./_components/message-status"
 
 export const metadata: Metadata = {
   title: "Scheduled messages",
@@ -114,6 +108,7 @@ async function Messages() {
                   key={message.id}
                   message={message}
                   timezone={timezone}
+                  isBotOnline={bot.state === "online"}
                 />
               ))}
             </TableBody>
@@ -128,9 +123,11 @@ async function Messages() {
 function MessageRow({
   message,
   timezone,
+  isBotOnline,
 }: {
   message: ScheduledMessageListItem
   timezone: string
+  isBotOnline: boolean
 }) {
   const {
     id,
@@ -140,6 +137,8 @@ function MessageRow({
     categoryName,
     attachmentCount,
     firstAttachmentName,
+    repeat,
+    lastResult,
   } = message
   const text =
     embed?.title ||
@@ -149,7 +148,23 @@ function MessageRow({
     "Attachment"
   const preview = text.replace(/<@&\d+>/g, "@role")
   const shortPreview = preview.slice(0, 60)
+  const status = getMessageStatus(message)
   const time = message.nextRunAt ?? message.lastRunAt
+
+  let timeLabel = "–"
+  if (time) {
+    timeLabel = formatDateTime(time, timezone)
+  } else if (status === "draft") {
+    timeLabel =
+      message.date && message.time
+        ? `${message.date} ${message.time}`
+        : "Not scheduled"
+  } else if (status === "paused") {
+    timeLabel =
+      message.date && message.time
+        ? `${message.date} ${message.time}`
+        : "Paused"
+  }
 
   return (
     <TableRow>
@@ -172,30 +187,22 @@ function MessageRow({
         </div>
       </TableCell>
       <TableCell>
-        <div>{time ? formatDateTime(time, timezone) : "–"}</div>
+        <div>{timeLabel}</div>
         <div className="text-muted-foreground">{getRepeatLabel(message)}</div>
       </TableCell>
       <TableCell className="max-w-64 whitespace-normal">
         <MessageStatus message={message} />
       </TableCell>
       <TableCell className="pr-5">
-        <div className="flex justify-end gap-1">
-          <Button asChild variant="ghost" size="icon-sm">
-            <Link
-              href={`/dashboard/messages/${id}`}
-              aria-label={`Edit "${shortPreview}"`}
-            >
-              <PencilIcon />
-            </Link>
-          </Button>
-          <DeleteButton
-            label={`Delete "${shortPreview}"`}
-            title="Delete this message?"
-            description={`"${shortPreview}" won't be sent any more. Messages already in Discord stay there.`}
-            successMessage="Message deleted"
-            action={deleteMessageAction.bind(null, id)}
-          />
-        </div>
+        <MessageRowActions
+          id={id}
+          preview={shortPreview}
+          channelName={channelName}
+          repeat={repeat}
+          status={status}
+          lastResult={lastResult}
+          isBotOnline={isBotOnline}
+        />
       </TableCell>
     </TableRow>
   )

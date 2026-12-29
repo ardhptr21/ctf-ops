@@ -13,19 +13,26 @@ import {
 import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { getCurrentUser } from "@/lib/auth/session"
 import { getChannelGroups, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
+import { getBotSettings } from "@/lib/bot/settings"
 import { isSameOrigin } from "@/lib/http"
 import {
   getMessage,
   saveMessageWithAttachments,
   type PendingAttachmentUpload,
   type ScheduledMessageAttachment,
+  type ScheduledMessageWithAttachments,
 } from "@/lib/messages"
-import { formatDateTime, getNextRun } from "@/lib/schedule"
+import { formatDateTime, getNextRun, ON_TIME_MS } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
-import { createMessageSchema } from "@/lib/validations/message"
+import {
+  createMessageSchema,
+  MESSAGE_SAVE_MODES,
+  type MessageState,
+} from "@/lib/validations/message"
 import { isStorageReady } from "@/storage"
 
 const keepIdsSchema = z.array(z.uuid()).max(MAX_ATTACHMENTS).default([])
+const modeSchema = z.enum(MESSAGE_SAVE_MODES).default("schedule")
 
 type ErrorField = "channelId" | "time" | "attachments"
 
@@ -74,6 +81,10 @@ export async function handleSaveMessage(
   const keepIdsParsed = keepIdsSchema.safeParse(rawObject.keepAttachmentIds)
   if (!keepIdsParsed.success) return fail(400, "Check the form and try again.")
 
+  const modeParsed = modeSchema.safeParse(rawObject.mode)
+  if (!modeParsed.success) return fail(400, "Check the form and try again.")
+  const mode = modeParsed.data
+
   const rawFiles = formData
     .getAll("files")
     .filter((entry): entry is File => entry instanceof File)
@@ -82,10 +93,11 @@ export async function handleSaveMessage(
     return fail(503, "File storage isn't set up.", "attachments")
   }
 
+  let existing: ScheduledMessageWithAttachments | null = null
   const keptAttachments: ScheduledMessageAttachment[] = []
   let removedAttachments: ScheduledMessageAttachment[] = []
   if (id !== null) {
-    const existing = await getMessage(id)
+    existing = await getMessage(id)
     if (!existing) return fail(404, "This message was deleted.")
 
     const byId = new Map(existing.attachments.map((att) => [att.id, att]))
@@ -133,7 +145,7 @@ export async function handleSaveMessage(
     }
   })
 
-  const parsed = createMessageSchema(totalCount).safeParse(rawObject)
+  const parsed = createMessageSchema(totalCount, mode).safeParse(rawObject)
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0]
     return fail(400, firstIssue?.message ?? "Check the form and try again.")
@@ -169,9 +181,45 @@ export async function handleSaveMessage(
   }
 
   const { timezone } = await getSettings()
-  const nextRunAt = getNextRun(values, timezone, new Date())
-  if (!nextRunAt) {
-    return fail(400, `This time has already passed in ${timezone}.`, "time")
+  const now = new Date()
+
+  let state: MessageState = "active"
+  let nextRunAt: Date | null = null
+  let sendNowAt: Date | null = null
+
+  if (mode === "schedule") {
+    nextRunAt = getNextRun(values, timezone, now)
+    if (!nextRunAt) {
+      return fail(400, `This time has already passed in ${timezone}.`, "time")
+    }
+  } else if (mode === "draft") {
+    state = "draft"
+  } else if (mode === "paused") {
+    state = "paused"
+  } else {
+    const bot = await getBotSettings()
+    if (bot.state !== "online") {
+      return fail(
+        400,
+        "The bot isn't online. Turn it on in Bot settings first."
+      )
+    }
+    if (
+      existing &&
+      (existing.lastResult === "sending" ||
+        (existing.sendNowAt !== null &&
+          now.getTime() - existing.sendNowAt.getTime() < ON_TIME_MS))
+    ) {
+      return fail(409, "This message is already being sent.")
+    }
+    sendNowAt = now
+    if (existing?.state === "paused" && values.repeat !== "none") {
+      state = "paused"
+    } else {
+      state = "active"
+      nextRunAt =
+        values.repeat === "none" ? null : getNextRun(values, timezone, now)
+    }
   }
 
   // Look the channel up again instead of trusting names from the browser.
@@ -200,7 +248,12 @@ export async function handleSaveMessage(
         guildId,
         channelName: channel.name,
         categoryName: group.category?.name ?? null,
+        state,
         nextRunAt,
+        sendNowAt,
+        ...(mode === "schedule" || mode === "send_now"
+          ? { lastError: null }
+          : {}),
       },
       keptAttachments,
       removedAttachments,
@@ -208,13 +261,24 @@ export async function handleSaveMessage(
     })
     if (!saved) return fail(404, "This message was deleted.")
 
+    revalidatePath("/dashboard")
     revalidatePath("/dashboard/messages")
     revalidatePath(`/dashboard/messages/${saved.id}`)
+
+    const successMessage =
+      mode === "draft"
+        ? "Draft saved"
+        : mode === "paused"
+          ? "Paused message saved"
+          : mode === "send_now"
+            ? `Sending to #${channel.name}…`
+            : `Scheduled for ${formatDateTime(nextRunAt!, timezone)} (${timezone})`
+
     return Response.json(
       {
         ok: true,
         id: saved.id,
-        message: `Scheduled for ${formatDateTime(nextRunAt, timezone)} (${timezone})`,
+        message: successMessage,
       },
       { status: id === null ? 201 : 200 }
     )

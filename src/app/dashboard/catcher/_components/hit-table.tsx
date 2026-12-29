@@ -5,6 +5,7 @@ import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 
 import { CodeBlock } from "@/components/shared/code-block"
 import { DeleteButton } from "@/components/shared/delete-button"
+import { Highlight } from "@/components/shared/highlight"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -117,7 +118,13 @@ function HitRow({ hit }: { hit: HitRowData }) {
             <DeleteButton
               label={`Delete hit from ${hit.ip} at ${hit.time}`}
               title="Delete this hit?"
-              description={`The request from ${hit.ip} on ${hit.time} will be removed from the log.`}
+              description={
+                <>
+                  The request from <Highlight mono>{hit.ip}</Highlight> on{" "}
+                  <Highlight>{hit.time}</Highlight> will be removed from the
+                  log.
+                </>
+              }
               successMessage="Hit deleted"
               action={deleteCatcherHitAction.bind(null, hit.id)}
             />

@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto"
 
-import { and, asc, eq, lte } from "drizzle-orm"
+import { and, asc, eq, isNotNull, lte, or } from "drizzle-orm"
 import {
   DiscordAPIError,
   RESTJSONErrorCodes,
@@ -41,8 +41,19 @@ export class MessageScheduler {
     const due = await db
       .select()
       .from(scheduledMessages)
-      .where(lte(scheduledMessages.nextRunAt, now))
-      .orderBy(asc(scheduledMessages.nextRunAt))
+      .where(
+        or(
+          and(
+            eq(scheduledMessages.state, "active"),
+            lte(scheduledMessages.nextRunAt, now)
+          ),
+          and(
+            isNotNull(scheduledMessages.sendNowAt),
+            lte(scheduledMessages.sendNowAt, now)
+          )
+        )
+      )
+      .orderBy(asc(scheduledMessages.sendNowAt), asc(scheduledMessages.nextRunAt))
       .limit(50)
     if (due.length === 0) return
 
@@ -51,28 +62,59 @@ export class MessageScheduler {
     const guildId = row?.guildId ?? null
 
     for (const message of due) {
-      if (!message.nextRunAt) continue
-      const isMissed = now.getTime() - message.nextRunAt.getTime() >= ON_TIME_MS
-      if (!client && !isMissed) continue
+      let claimed: Message | undefined
+      let isMissed = false
 
-      const [claimed] = await db
-        .update(scheduledMessages)
-        .set({
-          nextRunAt:
-            message.repeat === "none"
-              ? null
-              : getNextRun(message, timezone, now),
-          lastRunAt: message.nextRunAt,
-          lastResult: isMissed ? "missed" : "sending",
-          lastError: null,
-        })
-        .where(
-          and(
-            eq(scheduledMessages.id, message.id),
-            eq(scheduledMessages.nextRunAt, message.nextRunAt)
+      if (message.sendNowAt && message.sendNowAt <= now) {
+        isMissed = now.getTime() - message.sendNowAt.getTime() >= ON_TIME_MS
+        if (!client && !isMissed) continue
+
+        ;[claimed] = await db
+          .update(scheduledMessages)
+          .set({
+            sendNowAt: null,
+            lastRunAt: now,
+            lastResult: isMissed ? "missed" : "sending",
+            lastError: null,
+          })
+          .where(
+            and(
+              eq(scheduledMessages.id, message.id),
+              eq(scheduledMessages.sendNowAt, message.sendNowAt)
+            )
           )
-        )
-        .returning()
+          .returning()
+      } else if (
+        message.state === "active" &&
+        message.nextRunAt &&
+        message.nextRunAt <= now
+      ) {
+        isMissed = now.getTime() - message.nextRunAt.getTime() >= ON_TIME_MS
+        if (!client && !isMissed) continue
+
+        ;[claimed] = await db
+          .update(scheduledMessages)
+          .set({
+            nextRunAt:
+              message.repeat === "none"
+                ? null
+                : getNextRun(message, timezone, now),
+            lastRunAt: message.nextRunAt,
+            lastResult: isMissed ? "missed" : "sending",
+            lastError: null,
+          })
+          .where(
+            and(
+              eq(scheduledMessages.id, message.id),
+              eq(scheduledMessages.state, "active"),
+              eq(scheduledMessages.nextRunAt, message.nextRunAt)
+            )
+          )
+          .returning()
+      } else {
+        continue
+      }
+
       if (!claimed || isMissed || !client) continue
 
       // Not awaited: a slow request must not hold up the other messages.

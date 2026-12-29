@@ -7,6 +7,7 @@ import { CopyButton } from "@/components/shared/copy-button"
 import { DeleteButton } from "@/components/shared/delete-button"
 import { EmptyState } from "@/components/shared/empty-state"
 import { ForbiddenPage } from "@/components/shared/forbidden-page"
+import { Highlight } from "@/components/shared/highlight"
 import { PageHeader } from "@/components/shared/page-header"
 import { StatusBadge } from "@/components/shared/status-badge"
 import { Button } from "@/components/ui/button"
@@ -162,7 +163,18 @@ async function Catchers() {
 }
 
 function getDeleteWarning(name: string, hits: number) {
-  if (hits === 0) return `"${name}" and its URL will be deleted.`
+  if (hits === 0) {
+    return (
+      <>
+        <Highlight>{name}</Highlight> and its URL will be deleted.
+      </>
+    )
+  }
   const count = hits === 1 ? "1 logged hit" : `${hits} logged hits`
-  return `"${name}" and all ${count} will be deleted. This can't be undone.`
+  return (
+    <>
+      <Highlight>{name}</Highlight> and all <Highlight>{count}</Highlight> will
+      be deleted. This can&apos;t be undone.
+    </>
+  )
 }

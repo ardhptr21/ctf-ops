@@ -4,6 +4,7 @@ import * as React from "react"
 import { ExternalLinkIcon, SearchIcon, XIcon } from "lucide-react"
 
 import { DeleteButton } from "@/components/shared/delete-button"
+import { Highlight } from "@/components/shared/highlight"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -191,7 +192,13 @@ function SubmissionRow({
           <DeleteButton
             label={`Delete the writeup of ${team} from ${submittedAt}`}
             title="Delete this writeup?"
-            description={`The PDF that ${team} submitted on ${submittedAt} will be deleted. This can't be undone.`}
+            description={
+              <>
+                The PDF that <Highlight>{team}</Highlight> submitted on{" "}
+                <Highlight>{submittedAt}</Highlight> will be deleted. This
+                can&apos;t be undone.
+              </>
+            }
             successMessage="Writeup deleted"
             action={deleteSubmissionAction.bind(null, id)}
           />

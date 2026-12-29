@@ -1,11 +1,12 @@
 import "server-only"
 
-import { and, asc, eq, inArray, sql } from "drizzle-orm"
+import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
 
 import { db } from "@/db"
 import { scheduledMessageAttachments, scheduledMessages } from "@/db/schema"
 import { getAttachmentKey } from "@/lib/attachments"
-import type { MessageValues } from "@/lib/validations/message"
+import { getNextRun, ON_TIME_MS } from "@/lib/schedule"
+import type { MessageState, MessageValues } from "@/lib/validations/message"
 import { deleteFile, getFileLink, isStorageReady, uploadFile } from "@/storage"
 
 export type ScheduledMessage = typeof scheduledMessages.$inferSelect
@@ -25,7 +26,10 @@ type MessageData = MessageValues & {
   guildId: string
   channelName: string
   categoryName: string | null
-  nextRunAt: Date
+  state: MessageState
+  nextRunAt: Date | null
+  sendNowAt?: Date | null
+  lastError?: ScheduledMessage["lastError"]
 }
 
 export type PendingAttachmentUpload = {
@@ -39,7 +43,9 @@ export async function listMessages(): Promise<ScheduledMessageListItem[]> {
     .select()
     .from(scheduledMessages)
     .orderBy(
+      sql`${scheduledMessages.sendNowAt} asc nulls last`,
       sql`${scheduledMessages.nextRunAt} asc nulls last`,
+      sql`case ${scheduledMessages.state} when 'draft' then 0 when 'paused' then 1 else 2 end`,
       sql`${scheduledMessages.lastRunAt} desc nulls last`,
       asc(scheduledMessages.id)
     )
@@ -215,6 +221,127 @@ export async function saveMessageWithAttachments({
   }
 
   return { id: messageId }
+}
+
+export async function pauseMessage(
+  id: string
+): Promise<{ ok: true } | { error: "not_found" | "not_pausable" }> {
+  const [existing] = await db
+    .select({
+      id: scheduledMessages.id,
+      state: scheduledMessages.state,
+      nextRunAt: scheduledMessages.nextRunAt,
+    })
+    .from(scheduledMessages)
+    .where(eq(scheduledMessages.id, id))
+  if (!existing) return { error: "not_found" }
+  if (existing.state !== "active" || !existing.nextRunAt) {
+    return { error: "not_pausable" }
+  }
+
+  const updated = await db
+    .update(scheduledMessages)
+    .set({ state: "paused", nextRunAt: null })
+    .where(
+      and(
+        eq(scheduledMessages.id, id),
+        eq(scheduledMessages.state, "active"),
+        isNotNull(scheduledMessages.nextRunAt)
+      )
+    )
+    .returning({ id: scheduledMessages.id })
+
+  return updated.length > 0 ? { ok: true } : { error: "not_pausable" }
+}
+
+export async function resumeMessage(
+  id: string,
+  timezone: string
+): Promise<
+  | { ok: true; nextRunAt: Date }
+  | { error: "not_found" | "not_paused" | "time_passed" }
+> {
+  const [existing] = await db
+    .select()
+    .from(scheduledMessages)
+    .where(eq(scheduledMessages.id, id))
+  if (!existing) return { error: "not_found" }
+  if (existing.state !== "paused") return { error: "not_paused" }
+
+  const nextRunAt = getNextRun(existing, timezone, new Date())
+  if (!nextRunAt) return { error: "time_passed" }
+
+  const updated = await db
+    .update(scheduledMessages)
+    .set({ state: "active", nextRunAt })
+    .where(
+      and(eq(scheduledMessages.id, id), eq(scheduledMessages.state, "paused"))
+    )
+    .returning({ id: scheduledMessages.id })
+
+  return updated.length > 0 ? { ok: true, nextRunAt } : { error: "not_paused" }
+}
+
+export async function queueImmediateSend(
+  id: string
+): Promise<
+  | { ok: true; channelName: string }
+  | { error: "not_found" | "already_sending" }
+> {
+  const [existing] = await db
+    .select({
+      id: scheduledMessages.id,
+      channelName: scheduledMessages.channelName,
+      repeat: scheduledMessages.repeat,
+      state: scheduledMessages.state,
+      nextRunAt: scheduledMessages.nextRunAt,
+      sendNowAt: scheduledMessages.sendNowAt,
+      lastResult: scheduledMessages.lastResult,
+    })
+    .from(scheduledMessages)
+    .where(eq(scheduledMessages.id, id))
+  if (!existing) return { error: "not_found" }
+  const now = new Date()
+  const staleBefore = new Date(now.getTime() - ON_TIME_MS)
+  const hasPendingSendNow =
+    existing.sendNowAt !== null && existing.sendNowAt > staleBefore
+  if (existing.lastResult === "sending" || hasPendingSendNow) {
+    return { error: "already_sending" }
+  }
+
+  const nextState: MessageState =
+    existing.state === "draft" || existing.repeat === "none"
+      ? "active"
+      : existing.state
+  const nextRunAt = existing.repeat === "none" ? null : existing.nextRunAt
+
+  const updated = await db
+    .update(scheduledMessages)
+    .set({
+      state: nextState,
+      nextRunAt,
+      sendNowAt: now,
+      lastError: null,
+    })
+    .where(
+      and(
+        eq(scheduledMessages.id, id),
+        or(
+          isNull(scheduledMessages.sendNowAt),
+          lte(scheduledMessages.sendNowAt, staleBefore)
+        ),
+        or(
+          isNull(scheduledMessages.lastResult),
+          ne(scheduledMessages.lastResult, "sending")
+        )
+      )
+    )
+    .returning({ channelName: scheduledMessages.channelName })
+
+  const row = updated[0]
+  return row
+    ? { ok: true, channelName: row.channelName }
+    : { error: "already_sending" }
 }
 
 export async function deleteMessage(id: string) {

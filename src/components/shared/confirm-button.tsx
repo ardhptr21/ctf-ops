@@ -18,11 +18,12 @@ import {
 type ConfirmButtonProps = {
   trigger: React.ReactNode
   title: string
-  description: string
+  description: React.ReactNode
   confirmLabel?: string
   pendingLabel?: string
+  confirmVariant?: React.ComponentProps<typeof Button>["variant"]
   successMessage: string
-  action: () => Promise<{ error?: string } | void>
+  action: () => Promise<{ error?: string; message?: string } | void>
 }
 
 export function ConfirmButton({
@@ -31,6 +32,7 @@ export function ConfirmButton({
   description,
   confirmLabel = "Confirm",
   pendingLabel = "Working…",
+  confirmVariant = "destructive",
   successMessage,
   action,
 }: ConfirmButtonProps) {
@@ -44,7 +46,7 @@ export function ConfirmButton({
         toast.error(result.error)
       } else {
         setOpen(false)
-        toast.success(successMessage)
+        toast.success(result?.message ?? successMessage)
       }
     })
   }
@@ -64,7 +66,7 @@ export function ConfirmButton({
             <Button variant="outline">Cancel</Button>
           </DialogClose>
           <Button
-            variant="destructive"
+            variant={confirmVariant}
             disabled={isPending}
             onClick={handleConfirm}
           >
