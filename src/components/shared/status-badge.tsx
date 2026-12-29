@@ -15,6 +15,8 @@ const STATUS = {
   missed: { label: "Missed", variant: "secondary", dot: "bg-muted-foreground" },
   failed: { label: "Failed", variant: "destructive", dot: "bg-destructive" },
   error: { label: "Error", variant: "destructive", dot: "bg-destructive" },
+  active: { label: "Active", variant: "token", dot: "bg-lime" },
+  paused: { label: "Paused", variant: "secondary", dot: "bg-muted-foreground" },
 } as const satisfies Record<
   string,
   {

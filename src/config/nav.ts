@@ -3,6 +3,7 @@ import {
   CalendarClockIcon,
   FileTextIcon,
   LayoutDashboardIcon,
+  RadarIcon,
   SettingsIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -29,6 +30,7 @@ export const dashboardNav: NavGroup[] = [
         icon: CalendarClockIcon,
       },
       { title: "Writeups", href: "/dashboard/writeups", icon: FileTextIcon },
+      { title: "Catcher", href: "/dashboard/catcher", icon: RadarIcon },
     ],
   },
   {

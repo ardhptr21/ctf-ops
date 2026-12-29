@@ -11,6 +11,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core"
 
+import { CATCHER_CONTENT_TYPES } from "@/lib/validations/catcher"
 import { REPEATS, type MessageValues } from "@/lib/validations/message"
 
 const createdAt = timestamp("created_at", { withTimezone: true })
@@ -222,4 +223,51 @@ export const writeupSubmissions = pgTable(
     fileSize: integer("file_size").notNull(),
   },
   (table) => [index("writeup_submissions_form_id_idx").on(table.formId)]
+)
+
+export const catchers = pgTable("catchers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  createdAt,
+  updatedAt,
+
+  name: text("name").notNull(),
+  notes: text("notes").notNull().default(""),
+  token: text("token").notNull().unique(),
+  enabled: boolean("enabled").notNull().default(true),
+  responseStatus: integer("response_status").notNull().default(200),
+  responseContentType: text("response_content_type", {
+    enum: CATCHER_CONTENT_TYPES,
+  })
+    .notNull()
+    .default("text/plain"),
+  responseBody: text("response_body").notNull().default(""),
+})
+
+export const catcherHits = pgTable(
+  "catcher_hits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    createdAt,
+
+    catcherId: uuid("catcher_id")
+      .notNull()
+      .references(() => catchers.id, { onDelete: "cascade" }),
+    method: text("method").notNull(),
+    ip: text("ip").notNull(),
+    path: text("path").notNull().default(""),
+    query: text("query").notNull().default(""),
+    userAgent: text("user_agent").notNull().default(""),
+    headers: jsonb("headers")
+      .$type<Record<string, string>>()
+      .notNull()
+      .default({}),
+    body: text("body").notNull().default(""),
+    bodyTruncated: boolean("body_truncated").notNull().default(false),
+  },
+  (table) => [
+    index("catcher_hits_catcher_created_idx").on(
+      table.catcherId,
+      table.createdAt
+    ),
+  ]
 )
