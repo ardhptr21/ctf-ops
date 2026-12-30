@@ -23,6 +23,7 @@ import { WEEKDAYS } from "@/config/weekdays"
 import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
 import { getBotSettings } from "@/lib/bot/settings"
+import { excerptMessage } from "@/lib/mentions"
 import {
   listMessages,
   type ScheduledMessageListItem,
@@ -149,7 +150,7 @@ function MessageRow({
     embed?.description ||
     firstAttachmentName ||
     "Attachment"
-  const preview = text.replace(/<@&\d+>/g, "@role")
+  const preview = excerptMessage(text, 80)
   const shortPreview = preview.slice(0, 60)
   const status = getMessageStatus(message)
   const time = message.nextRunAt ?? message.lastRunAt

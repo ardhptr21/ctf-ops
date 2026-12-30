@@ -236,6 +236,7 @@ async function OverviewContent() {
             <div
               key={feed.key}
               className={cn(
+                "min-w-0",
                 feeds.length === 3 && index === 2 && "lg:col-span-2"
               )}
             >
@@ -281,7 +282,7 @@ function UpcomingMessagesCard({
   timezone: string
 }) {
   return (
-    <Card size="sm" className="h-full">
+    <Card size="sm" className="h-full min-w-0">
       <CardHeader>
         <CardTitle>Upcoming messages</CardTitle>
         <CardDescription>Next scheduled sends ({timezone})</CardDescription>
@@ -333,7 +334,7 @@ function RecentWriteupsCard({
   timezone: string
 }) {
   return (
-    <Card size="sm" className="h-full">
+    <Card size="sm" className="h-full min-w-0">
       <CardHeader>
         <CardTitle>Recent writeups</CardTitle>
         <CardDescription>Latest team submissions ({timezone})</CardDescription>
@@ -383,7 +384,7 @@ function RecentCatcherHitsCard({
   timezone: string
 }) {
   return (
-    <Card size="sm" className="h-full">
+    <Card size="sm" className="h-full min-w-0">
       <CardHeader>
         <CardTitle>Recent catcher hits</CardTitle>
         <CardDescription>Latest canary requests ({timezone})</CardDescription>

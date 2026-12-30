@@ -13,6 +13,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { formatFileSize, parseAttachmentUrl } from "@/lib/attachments"
+import { resolveMentions, type MentionCatalog } from "@/lib/mentions"
 import type { MessageValues } from "@/lib/validations/message"
 
 import {
@@ -39,7 +40,8 @@ type MessagePreviewProps = {
   date: string
   time: string
   timezone: string
-  names: MentionNames
+  catalog: MentionCatalog
+  bare?: boolean
 }
 
 export function MessagePreview({
@@ -50,8 +52,34 @@ export function MessagePreview({
   date,
   time,
   timezone,
-  names,
+  catalog,
+  bare = false,
 }: MessagePreviewProps) {
+  const names = React.useMemo<MentionNames>(
+    () => ({
+      roles: new Map(catalog.roles.map(({ id, name }) => [id, name])),
+      channels: new Map(catalog.channels.map(({ id, name }) => [id, name])),
+      members: new Map(
+        catalog.members.map(({ id, username }) => [id, username])
+      ),
+    }),
+    [catalog]
+  )
+  const resolvedContent = React.useMemo(
+    () => resolveMentions(content.trim(), catalog),
+    [content, catalog]
+  )
+  const resolvedEmbed = React.useMemo(
+    () =>
+      embed
+        ? {
+            ...embed,
+            title: resolveMentions(embed.title, catalog),
+            description: resolveMentions(embed.description, catalog),
+          }
+        : null,
+    [embed, catalog]
+  )
   const markdown = { names, timezone }
   const attachmentsByName = new Map(
     attachments.map((item) => [item.fileName, item])
@@ -59,8 +87,8 @@ export function MessagePreview({
 
   // Discord hides attachments that are already rendered inside an embed.
   const usedInEmbed = new Set<string>()
-  if (embed) {
-    for (const url of [embed.imageUrl, embed.thumbnailUrl]) {
+  if (resolvedEmbed) {
+    for (const url of [resolvedEmbed.imageUrl, resolvedEmbed.thumbnailUrl]) {
       const refName = parseAttachmentUrl(url.trim())
       if (refName && attachmentsByName.has(refName)) usedInEmbed.add(refName)
     }
@@ -70,16 +98,64 @@ export function MessagePreview({
   )
 
   const isEmbedEmpty =
-    !embed ||
+    !resolvedEmbed ||
     ![
-      embed.title,
-      embed.description,
-      embed.footer,
-      embed.imageUrl,
-      embed.thumbnailUrl,
+      resolvedEmbed.title,
+      resolvedEmbed.description,
+      resolvedEmbed.footer,
+      resolvedEmbed.imageUrl,
+      resolvedEmbed.thumbnailUrl,
     ].some((value) => value.trim())
   const isEmpty =
-    !content.trim() && isEmbedEmpty && visibleAttachments.length === 0
+    !resolvedContent && isEmbedEmpty && visibleAttachments.length === 0
+
+  const previewBody = (
+    <div className="flex gap-3 rounded-md border bg-background p-4 text-sm">
+      <Avatar size="lg">
+        <AvatarFallback>{botName.charAt(0).toUpperCase()}</AvatarFallback>
+      </Avatar>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div className="flex flex-wrap items-center gap-x-2">
+          <span className="font-semibold">{botName}</span>
+          <Badge variant="violet" className="h-4 px-1 py-0 type-micro-cap">
+            APP
+          </Badge>
+          <span className="text-xs text-muted-foreground">
+            {[date, time].filter(Boolean).join(" ")}
+          </span>
+        </div>
+        {isEmpty && (
+          <p className="text-muted-foreground">
+            Your message appears here while you write it.
+          </p>
+        )}
+        {resolvedContent && (
+          <DiscordMarkdown {...markdown}>{resolvedContent}</DiscordMarkdown>
+        )}
+        {resolvedEmbed && !isEmbedEmpty && (
+          <EmbedPreview
+            embed={resolvedEmbed}
+            attachmentsByName={attachmentsByName}
+            {...markdown}
+          />
+        )}
+        {visibleAttachments.length > 0 && (
+          <AttachmentsPreview attachments={visibleAttachments} />
+        )}
+      </div>
+    </div>
+  )
+
+  if (bare) {
+    return (
+      <div className="flex flex-col gap-3">
+        {previewBody}
+        <p className="type-caption text-muted-foreground">
+          Close to how it looks in Discord. Hover over a spoiler to read it.
+        </p>
+      </div>
+    )
+  }
 
   return (
     <Card>
@@ -91,42 +167,7 @@ export function MessagePreview({
           Close to how it looks in Discord. Hover over a spoiler to read it.
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <div className="flex gap-3 rounded-md border bg-background p-4 text-sm">
-          <Avatar size="lg">
-            <AvatarFallback>{botName.charAt(0).toUpperCase()}</AvatarFallback>
-          </Avatar>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-x-2">
-              <span className="font-semibold">{botName}</span>
-              <Badge variant="violet" className="h-4 px-1 py-0 type-micro-cap">
-                APP
-              </Badge>
-              <span className="text-xs text-muted-foreground">
-                {[date, time].filter(Boolean).join(" ")}
-              </span>
-            </div>
-            {isEmpty && (
-              <p className="text-muted-foreground">
-                Your message appears here while you write it.
-              </p>
-            )}
-            {content.trim() && (
-              <DiscordMarkdown {...markdown}>{content.trim()}</DiscordMarkdown>
-            )}
-            {embed && !isEmbedEmpty && (
-              <EmbedPreview
-                embed={embed}
-                attachmentsByName={attachmentsByName}
-                {...markdown}
-              />
-            )}
-            {visibleAttachments.length > 0 && (
-              <AttachmentsPreview attachments={visibleAttachments} />
-            )}
-          </div>
-        </div>
-      </CardContent>
+      <CardContent>{previewBody}</CardContent>
     </Card>
   )
 }

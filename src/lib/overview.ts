@@ -14,6 +14,7 @@ import {
   writeupSubmissions,
 } from "@/db/schema"
 import { hasFeature, isAdmin } from "@/lib/auth/permissions"
+import { excerptMessage } from "@/lib/mentions"
 import type { CurrentUser } from "@/lib/auth/session"
 
 const FEED_LIMIT = 5
@@ -116,11 +117,12 @@ async function getMessagesOverview(): Promise<MessagesOverview> {
       .map((row) => ({
         id: row.id,
         channelName: row.channelName,
-        preview:
+        preview: excerptMessage(
           row.content.trim() ||
-          row.embed?.title?.trim() ||
-          row.embed?.description?.trim() ||
-          "Attachment-only message",
+            row.embed?.title?.trim() ||
+            row.embed?.description?.trim() ||
+            "Attachment-only message"
+        ),
         nextRunAt: row.nextRunAt,
       })),
   }

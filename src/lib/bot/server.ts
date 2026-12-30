@@ -6,9 +6,11 @@ import { eq } from "drizzle-orm"
 import { db } from "@/db"
 import { bot } from "@/db/schema"
 import {
+  getMember,
   listChannels,
   listRoles,
   listServers,
+  searchMembers,
   sendChannelMessage,
   type DiscordError,
   type DiscordSendError,
@@ -16,6 +18,11 @@ import {
   type DiscordSendPayload,
 } from "@/lib/bot/discord"
 import { decrypt } from "@/lib/crypto"
+import {
+  extractCandidateAtTokens,
+  type MemberMention,
+  type MentionCatalog,
+} from "@/lib/mentions"
 import { getSettings } from "@/lib/settings"
 import { getFileBuffer, isStorageReady } from "@/storage"
 
@@ -126,6 +133,137 @@ export async function getRoles(): Promise<Role[]> {
       .sort((a, b) => b.position - a.position)
       .map(({ id, name }) => ({ id, name }))
   )
+}
+
+const MEMBER_SEARCH_CACHE_MS = 20_000
+const MEMBER_SEARCH_CACHE_MAX = 100
+const memberSearchCache = new Map<
+  string,
+  { expiresAt: number; members: MemberMention[]; restricted: boolean }
+>()
+
+function toMemberMention(entry: {
+  nick?: string | null
+  user?: {
+    id: string
+    username: string
+    global_name?: string | null
+    bot?: boolean
+  }
+}): MemberMention | null {
+  if (!entry.user || entry.user.bot) return null
+  return {
+    id: entry.user.id,
+    username: entry.user.username,
+    displayName: entry.nick || entry.user.global_name || entry.user.username,
+  }
+}
+
+/**
+ * Searches Discord server members on demand via `/members/search`, so memory
+ * and latency stay constant regardless of total server member count.
+ */
+export async function searchGuildMembers(
+  query: string,
+  limit = 8
+): Promise<{ members: MemberMention[]; restricted: boolean }> {
+  const trimmed = query.trim()
+  if (!trimmed) return { members: [], restricted: false }
+
+  const [token, { guildId }] = await Promise.all([getToken(), getSettings()])
+  if (!token || !guildId) return { members: [], restricted: false }
+
+  const cacheKey = `${guildId}:${limit}:${trimmed.toLowerCase()}`
+  const now = Date.now()
+  const cached = memberSearchCache.get(cacheKey)
+  if (cached && cached.expiresAt > now) {
+    return { members: cached.members, restricted: cached.restricted }
+  }
+
+  const result = await searchMembers(token, guildId, trimmed, limit)
+  const value = result.ok
+    ? {
+        members: result.data
+          .map(toMemberMention)
+          .filter((item): item is MemberMention => item !== null),
+        restricted: false,
+      }
+    : {
+        members: [],
+        restricted: result.error === "not_found",
+      }
+
+  if (memberSearchCache.size >= MEMBER_SEARCH_CACHE_MAX) {
+    const oldestKey = memberSearchCache.keys().next().value
+    if (oldestKey !== undefined) memberSearchCache.delete(oldestKey)
+  }
+  memberSearchCache.set(cacheKey, {
+    ...value,
+    expiresAt: now + MEMBER_SEARCH_CACHE_MS,
+  })
+  return value
+}
+
+/** Fetches only the specific member IDs referenced in a saved message. */
+export async function getGuildMembersByIds(
+  userIds: readonly string[]
+): Promise<MemberMention[]> {
+  const unique = Array.from(new Set(userIds))
+  if (unique.length === 0) return []
+
+  const [token, { guildId }] = await Promise.all([getToken(), getSettings()])
+  if (!token || !guildId) return []
+
+  const results = await Promise.all(
+    unique.map((userId) => getMember(token, guildId, userId))
+  )
+  return results
+    .map((result) => (result.ok ? toMemberMention(result.data) : null))
+    .filter((item): item is MemberMention => item !== null)
+}
+
+/**
+ * Builds a mention catalog for the given texts without ever listing the full
+ * guild member table — only searches Discord for unresolved `@handle` tokens.
+ */
+export async function resolveMentionCatalogForTexts(
+  texts: readonly (string | null | undefined)[],
+  channelGroups?: ChannelGroup[]
+): Promise<MentionCatalog> {
+  const [groupsResult, roles] = await Promise.all([
+    channelGroups
+      ? Promise.resolve({ ok: true as const, data: { groups: channelGroups } })
+      : getChannelGroups(),
+    getRoles(),
+  ])
+
+  const channels = groupsResult.ok
+    ? groupsResult.data.groups.flatMap(({ channels: list }) => list)
+    : []
+
+  const handles = extractCandidateAtTokens(
+    texts,
+    roles.map(({ name }) => name)
+  )
+  if (handles.length === 0) {
+    return { channels, roles, members: [] }
+  }
+
+  const searchResults = await Promise.all(
+    handles.map((handle) => searchGuildMembers(handle, 10))
+  )
+  const memberById = new Map<string, MemberMention>()
+  for (const { members } of searchResults) {
+    for (const member of members) {
+      memberById.set(member.id, member)
+    }
+  }
+
+  return {
+    channels,
+    roles,
+    members: Array.from(memberById.values()),
+  }
 }
 
 const TEST_SEND_ERROR_MESSAGES: Record<DiscordSendError, string> = {

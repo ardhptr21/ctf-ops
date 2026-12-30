@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import {
   ExternalLinkIcon,
+  EyeIcon,
   FileIcon,
   FlaskConicalIcon,
   HardDriveIcon,
   ImageIcon,
+  PencilIcon,
   SendIcon,
   XIcon,
 } from "lucide-react"
@@ -29,6 +31,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -63,6 +66,7 @@ import {
   toAttachmentUrl,
 } from "@/lib/attachments"
 import type { ChannelGroup, Role } from "@/lib/bot/server"
+import type { MemberMention, MentionCatalog } from "@/lib/mentions"
 import type { ScheduledMessageWithAttachments } from "@/lib/messages"
 import {
   createMessageSchema,
@@ -72,6 +76,7 @@ import {
   type MessageValues,
 } from "@/lib/validations/message"
 
+import { MentionTextarea } from "./mention-textarea"
 import { MESSAGE_GRID } from "./message-grid"
 import { MessagePreview, type PreviewAttachment } from "./message-preview"
 
@@ -187,6 +192,7 @@ type MessageFormProps = {
   testChannelName: string | null
   channelGroups: ChannelGroup[]
   roles: Role[]
+  initialMembers: MemberMention[]
   timezone: string
   today: string
   isStorageReady: boolean
@@ -199,6 +205,7 @@ export function MessageForm({
   testChannelName,
   channelGroups,
   roles,
+  initialMembers,
   timezone,
   today,
   isStorageReady,
@@ -222,10 +229,21 @@ export function MessageForm({
   const [submittingMode, setSubmittingMode] =
     React.useState<MessageSaveMode | null>(null)
   const [isSendingTest, setIsSendingTest] = React.useState(false)
+  const [editorView, setEditorView] = React.useState<"write" | "preview">(
+    "write"
+  )
+  const [knownMembers, setKnownMembers] =
+    React.useState<MemberMention[]>(initialMembers)
   const [draftMessageId, setDraftMessageId] = React.useState<string | undefined>(
     message?.id
   )
   const objectUrlsRef = React.useRef<Set<string>>(new Set())
+
+  const handleMemberSelect = React.useCallback((member: MemberMention) => {
+    setKnownMembers((prev) =>
+      prev.some((entry) => entry.id === member.id) ? prev : [...prev, member]
+    )
+  }, [])
 
   React.useEffect(() => {
     const urls = objectUrlsRef.current
@@ -641,106 +659,167 @@ export function MessageForm({
       }}
     >
       <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Message</h2>
-          </CardTitle>
-          <CardDescription>
-            Discord formatting such as **bold** works in both types.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Controller
-              control={control}
-              name="type"
-              render={({ field }) => (
-                <Tabs
-                  value={field.value}
-                  onValueChange={field.onChange}
-                  className="gap-5"
-                >
-                  <TabsList
-                    aria-label="Message type"
-                    className="h-10! dark:bg-background"
-                  >
-                    <TabsTrigger value="message" className="px-4">
-                      Normal message
-                    </TabsTrigger>
-                    <TabsTrigger value="embed" className="px-4">
-                      Embed
-                    </TabsTrigger>
-                  </TabsList>
-                  <TabsContent value="message">
-                    <TextField
-                      multiline
-                      label="Text"
-                      error={errors.content}
-                      {...register("content")}
-                    />
-                  </TabsContent>
-                  <TabsContent value="embed">
-                    <FieldGroup>
-                      <TextField
-                        label="Title"
-                        error={errors.embed?.title}
-                        {...register("embed.title")}
-                      />
-                      <TextField
-                        multiline
-                        label="Description"
-                        error={errors.embed?.description}
-                        {...register("embed.description")}
-                      />
-                      <div className="grid gap-5 sm:grid-cols-[1fr_auto]">
-                        <TextField
-                          label="Title link (optional)"
-                          type="url"
-                          placeholder="https://"
-                          error={errors.embed?.url}
-                          {...register("embed.url")}
+        <Tabs
+          value={editorView}
+          onValueChange={(next) => setEditorView(next as "write" | "preview")}
+          className="gap-0"
+        >
+          <CardHeader>
+            <CardTitle>
+              <h2>Message</h2>
+            </CardTitle>
+            <CardDescription>
+              Discord formatting (**bold**) and mentions (#channel, @role,
+              @user) work in both types.
+            </CardDescription>
+            <CardAction>
+              <TabsList
+                aria-label="Message view"
+                className="h-9! dark:bg-background"
+              >
+                <TabsTrigger value="write" className="gap-1.5 px-3">
+                  <PencilIcon className="size-3.5" aria-hidden />
+                  Write
+                </TabsTrigger>
+                <TabsTrigger value="preview" className="gap-1.5 px-3">
+                  <EyeIcon className="size-3.5" aria-hidden />
+                  Preview
+                </TabsTrigger>
+              </TabsList>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="pt-6">
+            <TabsContent value="write">
+              <FieldGroup>
+                <Controller
+                  control={control}
+                  name="type"
+                  render={({ field }) => (
+                    <Tabs
+                      value={field.value}
+                      onValueChange={field.onChange}
+                      className="gap-5"
+                    >
+                      <TabsList
+                        aria-label="Message type"
+                        className="h-10! dark:bg-background"
+                      >
+                        <TabsTrigger value="message" className="px-4">
+                          Normal message
+                        </TabsTrigger>
+                        <TabsTrigger value="embed" className="px-4">
+                          Embed
+                        </TabsTrigger>
+                      </TabsList>
+                      <TabsContent value="message">
+                        <Controller
+                          control={control}
+                          name="content"
+                          render={({ field: contentField }) => (
+                            <MentionTextarea
+                              name={contentField.name}
+                              label="Text"
+                              placeholder="Type # for channels or @ for roles and users"
+                              value={contentField.value}
+                              onChange={contentField.onChange}
+                              onBlur={contentField.onBlur}
+                              inputRef={contentField.ref}
+                              error={errors.content}
+                              channelGroups={channelGroups}
+                              roles={roles}
+                              onMemberSelect={handleMemberSelect}
+                            />
+                          )}
                         />
-                        <TextField
-                          label="Color"
-                          type="color"
-                          className="w-20 cursor-pointer p-1"
-                          error={errors.embed?.color}
-                          {...register("embed.color")}
-                        />
-                      </div>
-                      <TextField
-                        label="Image link (optional)"
-                        type="text"
-                        placeholder="https:// or pick an attached image below"
-                        description="Large image below the text. Paste a link or attach an image below."
-                        error={errors.embed?.imageUrl}
-                        {...register("embed.imageUrl")}
-                      />
-                      <TextField
-                        label="Thumbnail link (optional)"
-                        type="text"
-                        placeholder="https:// or pick an attached image below"
-                        description="Small image in the top right corner. Paste a link or attach an image below."
-                        error={errors.embed?.thumbnailUrl}
-                        {...register("embed.thumbnailUrl")}
-                      />
-                      <TextField
-                        label="Footer (optional)"
-                        error={errors.embed?.footer}
-                        {...register("embed.footer")}
-                      />
-                      <TextField
-                        multiline
-                        label="Text above the embed (optional)"
-                        description="Put mentions here. Inside an embed they never notify anyone."
-                        error={errors.content}
-                        {...register("content")}
-                      />
-                    </FieldGroup>
-                  </TabsContent>
-                </Tabs>
-              )}
-            />
+                      </TabsContent>
+                      <TabsContent value="embed">
+                        <FieldGroup>
+                          <TextField
+                            label="Title"
+                            error={errors.embed?.title}
+                            {...register("embed.title")}
+                          />
+                          <Controller
+                            control={control}
+                            name="embed.description"
+                            render={({ field: descField }) => (
+                              <MentionTextarea
+                                name={descField.name}
+                                label="Description"
+                                placeholder="Type # for channels or @ for roles and users"
+                                value={descField.value}
+                                onChange={descField.onChange}
+                                onBlur={descField.onBlur}
+                                inputRef={descField.ref}
+                                error={errors.embed?.description}
+                                channelGroups={channelGroups}
+                                roles={roles}
+                                onMemberSelect={handleMemberSelect}
+                              />
+                            )}
+                          />
+                          <div className="grid gap-5 sm:grid-cols-[1fr_auto]">
+                            <TextField
+                              label="Title link (optional)"
+                              type="url"
+                              placeholder="https://"
+                              error={errors.embed?.url}
+                              {...register("embed.url")}
+                            />
+                            <TextField
+                              label="Color"
+                              type="color"
+                              className="w-20 cursor-pointer p-1"
+                              error={errors.embed?.color}
+                              {...register("embed.color")}
+                            />
+                          </div>
+                          <TextField
+                            label="Image link (optional)"
+                            type="text"
+                            placeholder="https:// or pick an attached image below"
+                            description="Large image below the text. Paste a link or attach an image below."
+                            error={errors.embed?.imageUrl}
+                            {...register("embed.imageUrl")}
+                          />
+                          <TextField
+                            label="Thumbnail link (optional)"
+                            type="text"
+                            placeholder="https:// or pick an attached image below"
+                            description="Small image in the top right corner. Paste a link or attach an image below."
+                            error={errors.embed?.thumbnailUrl}
+                            {...register("embed.thumbnailUrl")}
+                          />
+                          <TextField
+                            label="Footer (optional)"
+                            error={errors.embed?.footer}
+                            {...register("embed.footer")}
+                          />
+                          <Controller
+                            control={control}
+                            name="content"
+                            render={({ field: contentField }) => (
+                              <MentionTextarea
+                                name={contentField.name}
+                                label="Text above the embed (optional)"
+                                description="Put mentions here. Inside an embed they never notify anyone."
+                                placeholder="Type # for channels or @ for roles and users"
+                                value={contentField.value}
+                                onChange={contentField.onChange}
+                                onBlur={contentField.onBlur}
+                                inputRef={contentField.ref}
+                                error={errors.content}
+                                channelGroups={channelGroups}
+                                roles={roles}
+                                onMemberSelect={handleMemberSelect}
+                              />
+                            )}
+                          />
+                        </FieldGroup>
+                      </TabsContent>
+                    </Tabs>
+                  )}
+                />
 
             <div className="flex flex-col gap-3">
               {!isStorageReady ? (
@@ -865,45 +944,45 @@ export function MessageForm({
               )}
             </div>
 
-            <Controller
-              control={control}
-              name="allowMentions"
-              render={({ field }) => (
-                <Field orientation="horizontal">
-                  <FieldContent>
-                    <FieldLabel htmlFor="allow-mentions">
-                      Allow mentions
-                    </FieldLabel>
-                    <FieldDescription>
-                      When off, mentions are shown but notify nobody.
-                    </FieldDescription>
-                  </FieldContent>
-                  <Switch
-                    id="allow-mentions"
-                    ref={field.ref}
-                    checked={field.value}
-                    onBlur={field.onBlur}
-                    onCheckedChange={field.onChange}
-                  />
-                </Field>
-              )}
-            />
-          </FieldGroup>
-        </CardContent>
+                <Controller
+                  control={control}
+                  name="allowMentions"
+                  render={({ field }) => (
+                    <Field orientation="horizontal">
+                      <FieldContent>
+                        <FieldLabel htmlFor="allow-mentions">
+                          Allow mentions
+                        </FieldLabel>
+                        <FieldDescription>
+                          When off, mentions are shown but notify nobody.
+                        </FieldDescription>
+                      </FieldContent>
+                      <Switch
+                        id="allow-mentions"
+                        ref={field.ref}
+                        checked={field.value}
+                        onBlur={field.onBlur}
+                        onCheckedChange={field.onChange}
+                      />
+                    </Field>
+                  )}
+                />
+              </FieldGroup>
+            </TabsContent>
+            <TabsContent value="preview">
+              <LivePreview
+                control={control}
+                botName={botName}
+                channelGroups={channelGroups}
+                roles={roles}
+                members={knownMembers}
+                timezone={timezone}
+                attachments={previewAttachments}
+              />
+            </TabsContent>
+          </CardContent>
+        </Tabs>
       </Card>
-
-      <div className="min-w-0 self-stretch xl:col-start-2 xl:row-span-3 xl:row-start-1">
-        <div className="xl:sticky xl:top-20 xl:max-h-[calc(100svh-6rem)] xl:overflow-y-auto">
-          <LivePreview
-            control={control}
-            botName={botName}
-            channelGroups={channelGroups}
-            roles={roles}
-            timezone={timezone}
-            attachments={previewAttachments}
-          />
-        </div>
-      </div>
 
       <Card>
         <CardHeader>
@@ -1115,6 +1194,7 @@ type LivePreviewProps = Pick<
   "botName" | "channelGroups" | "roles" | "timezone"
 > & {
   control: Control<FormValues, unknown, MessageValues>
+  members: MemberMention[]
   attachments: PreviewAttachment[]
 }
 
@@ -1124,6 +1204,7 @@ function LivePreview({
   botName,
   channelGroups,
   roles,
+  members,
   timezone,
   attachments,
 }: LivePreviewProps) {
@@ -1131,20 +1212,18 @@ function LivePreview({
     control,
     name: ["type", "content", "embed", "date", "time"],
   })
-  const names = React.useMemo(
+  const catalog = React.useMemo<MentionCatalog>(
     () => ({
-      roles: new Map(roles.map(({ id, name }) => [id, name])),
-      channels: new Map(
-        channelGroups
-          .flatMap(({ channels }) => channels)
-          .map(({ id, name }) => [id, name])
-      ),
+      roles,
+      channels: channelGroups.flatMap(({ channels }) => channels),
+      members,
     }),
-    [roles, channelGroups]
+    [roles, channelGroups, members]
   )
 
   return (
     <MessagePreview
+      bare
       botName={botName}
       content={content}
       embed={type === "embed" ? embed : null}
@@ -1152,7 +1231,7 @@ function LivePreview({
       date={date}
       time={time}
       timezone={timezone}
-      names={names}
+      catalog={catalog}
     />
   )
 }

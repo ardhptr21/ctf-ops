@@ -14,6 +14,7 @@ type MarkdownNode = {
 export type MentionNames = {
   roles: Map<string, string>
   channels: Map<string, string>
+  members: Map<string, string>
 }
 
 type DiscordMarkdownProps = {
@@ -105,7 +106,7 @@ export function DiscordMarkdown({
       case "channel":
         return <Mention>#{names.channels.get(id) ?? "unknown"}</Mention>
       case "user":
-        return <Mention>@user</Mention>
+        return <Mention>@{names.members.get(id) ?? "user"}</Mention>
       case "slashCommand":
         return <Mention>/{name}</Mention>
       case "timestamp":

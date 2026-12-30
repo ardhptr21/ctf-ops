@@ -1,2 +1,1 @@
-export const MESSAGE_GRID =
-  "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem] xl:grid-rows-[auto_auto_1fr]"
+export const MESSAGE_GRID = "flex max-w-4xl flex-col gap-6"

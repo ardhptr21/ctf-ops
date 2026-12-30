@@ -10,8 +10,13 @@ import {
 } from "@/lib/attachments"
 import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { getCurrentUser } from "@/lib/auth/session"
-import { sendTestMessage, type TestAttachmentRef } from "@/lib/bot/server"
+import {
+  resolveMentionCatalogForTexts,
+  sendTestMessage,
+  type TestAttachmentRef,
+} from "@/lib/bot/server"
 import { isSameOrigin } from "@/lib/http"
+import { resolveMentions } from "@/lib/mentions"
 import {
   getActivePendingAttachments,
   getMessage,
@@ -191,9 +196,23 @@ export async function POST(request: Request) {
     }
   }
 
+  const catalog = await resolveMentionCatalogForTexts([
+    parsed.data.content,
+    parsed.data.embed?.title,
+    parsed.data.embed?.description,
+  ])
+  const resolvedContent = resolveMentions(parsed.data.content, catalog)
+  const resolvedEmbed = parsed.data.embed
+    ? {
+        ...parsed.data.embed,
+        title: resolveMentions(parsed.data.embed.title, catalog),
+        description: resolveMentions(parsed.data.embed.description, catalog),
+      }
+    : null
+
   const result = await sendTestMessage({
-    content: parsed.data.content,
-    embed: parsed.data.embed,
+    content: resolvedContent,
+    embed: resolvedEmbed,
     attachments: allAttachments,
   })
   if (!result.ok) return fail(400, result.error)

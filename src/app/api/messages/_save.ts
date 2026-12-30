@@ -10,9 +10,14 @@ import {
 } from "@/lib/attachments"
 import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { getCurrentUser } from "@/lib/auth/session"
-import { getChannelGroups, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
+import {
+  getChannelGroups,
+  resolveMentionCatalogForTexts,
+  SERVER_ERROR_MESSAGES,
+} from "@/lib/bot/server"
 import { getBotSettings } from "@/lib/bot/settings"
 import { isSameOrigin } from "@/lib/http"
+import { resolveMentions } from "@/lib/mentions"
 import {
   getActivePendingAttachments,
   getMessage,
@@ -268,12 +273,49 @@ export async function handleSaveMessage(
     )
   }
 
+  // Resolve human-readable `#channel`, `@role`, and `@user` mentions into
+  // Discord's raw `<#id>`, `<@&id>`, `<@id>` syntax before saving.
+  const catalog = await resolveMentionCatalogForTexts(
+    [values.content, values.embed?.title, values.embed?.description],
+    groups
+  )
+  const resolvedValues = {
+    ...values,
+    content: resolveMentions(values.content, catalog),
+    embed: values.embed
+      ? {
+          ...values.embed,
+          title: resolveMentions(values.embed.title, catalog),
+          description: resolveMentions(values.embed.description, catalog),
+        }
+      : null,
+  }
+
+  if (resolvedValues.content.length > 2000) {
+    return fail(
+      400,
+      "Message is over Discord's 2,000-character limit after expanding mentions."
+    )
+  }
+  if (resolvedValues.embed && resolvedValues.embed.title.length > 256) {
+    return fail(
+      400,
+      "Embed title is over Discord's 256-character limit after expanding mentions."
+    )
+  }
+  if (resolvedValues.embed && resolvedValues.embed.description.length > 4096) {
+    return fail(
+      400,
+      "Embed description is over Discord's 4,096-character limit after expanding mentions."
+    )
+  }
+
   try {
     const saved = await saveMessageWithAttachments({
       id,
       targetMessageId,
       data: {
-        ...values,
+        ...resolvedValues,
         guildId,
         channelName: channel.name,
         categoryName: group.category?.name ?? null,

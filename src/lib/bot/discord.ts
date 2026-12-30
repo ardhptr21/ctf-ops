@@ -85,6 +85,47 @@ export function listRoles(token: string, guildId: string) {
   )
 }
 
+const memberSchema = z.object({
+  nick: z.string().nullish(),
+  user: z
+    .object({
+      id: z.string(),
+      username: z.string(),
+      global_name: z.string().nullish(),
+      bot: z.boolean().optional(),
+    })
+    .optional(),
+})
+
+const membersSchema = z.array(memberSchema)
+
+/** Searches server members by username or nickname prefix via Discord's index. */
+export function searchMembers(
+  token: string,
+  guildId: string,
+  query: string,
+  limit = 8
+) {
+  const params = new URLSearchParams({
+    query,
+    limit: String(limit),
+  })
+  return getFromDiscord(
+    token,
+    `/guilds/${encodeURIComponent(guildId)}/members/search?${params.toString()}`,
+    membersSchema
+  )
+}
+
+/** Fetches a single server member by ID (used to humanize stored `<@id>` tags). */
+export function getMember(token: string, guildId: string, userId: string) {
+  return getFromDiscord(
+    token,
+    `/guilds/${encodeURIComponent(guildId)}/members/${encodeURIComponent(userId)}`,
+    memberSchema
+  )
+}
+
 export type DiscordSendError =
   | "invalid_token"
   | "channel_not_found"
