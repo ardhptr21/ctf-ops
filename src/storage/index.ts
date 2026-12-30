@@ -1,50 +1,54 @@
 import "server-only"
 
-import { Readable } from "node:stream"
-
-import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3"
-import { Upload } from "@aws-sdk/lib-storage"
+import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 
 import { isPreviewableImage } from "@/lib/attachments"
-import { isStorageReady, storage } from "@/storage/client"
+import {
+  deleteFile,
+  deleteFiles,
+  headFile,
+  isStorageReady,
+  readFileRange,
+  storage,
+} from "@/storage/client"
 
 const LINK_EXPIRES_IN_SECONDS = 5 * 60
+export const UPLOAD_URL_EXPIRES_IN_SECONDS = 5 * 60
 
-export { isStorageReady }
+export { deleteFile, deleteFiles, headFile, isStorageReady, readFileRange }
 
 function getStorage() {
   if (!storage) throw new Error("File storage isn't set up")
   return storage
 }
 
-/** Uploads in parts, so only a few megabytes are in memory at a time. */
-export async function uploadFile(
-  key: string,
-  body: AsyncIterable<Uint8Array>,
+/**
+ * Signs a single-use PUT URL with exact Content-Type and Content-Length so the
+ * browser uploads directly to S3 and S3 itself rejects mismatched byte sizes.
+ */
+export function getUploadUrl({
+  key,
+  contentType,
+  contentLength,
+  expiresIn = UPLOAD_URL_EXPIRES_IN_SECONDS,
+}: {
+  key: string
   contentType: string
-) {
-  const { client, bucket } = getStorage()
-  await new Upload({
-    client,
-    queueSize: 1,
-    params: {
+  contentLength: number
+  expiresIn?: number
+}) {
+  const { signer, bucket } = getStorage()
+  return getSignedUrl(
+    signer,
+    new PutObjectCommand({
       Bucket: bucket,
       Key: key,
-      Body: Readable.from(body, { objectMode: false }),
       ContentType: contentType || "application/octet-stream",
-    },
-  }).done()
-}
-
-/** Uploads in parts, so only a few megabytes are in memory at a time. */
-export async function uploadPdf(key: string, body: AsyncIterable<Uint8Array>) {
-  await uploadFile(key, body, "application/pdf")
-}
-
-export async function deleteFile(key: string) {
-  const { client, bucket } = getStorage()
-  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }))
+      ContentLength: contentLength,
+    }),
+    { expiresIn }
+  )
 }
 
 function sanitizeDispositionName(fileName: string) {
@@ -53,10 +57,10 @@ function sanitizeDispositionName(fileName: string) {
 
 /** A temporary link that opens the PDF in the browser. */
 export function getPdfLink(key: string, fileName: string) {
-  const { client, bucket } = getStorage()
+  const { signer, bucket } = getStorage()
   const safeName = sanitizeDispositionName(fileName)
   return getSignedUrl(
-    client,
+    signer,
     new GetObjectCommand({
       Bucket: bucket,
       Key: key,
@@ -73,11 +77,11 @@ export function getFileLink(
   fileName: string,
   contentType: string
 ) {
-  const { client, bucket } = getStorage()
+  const { signer, bucket } = getStorage()
   const isInline = isPreviewableImage(contentType)
   const safeName = sanitizeDispositionName(fileName)
   return getSignedUrl(
-    client,
+    signer,
     new GetObjectCommand({
       Bucket: bucket,
       Key: key,

@@ -3,18 +3,27 @@ import "server-only"
 import { and, desc, eq, sql } from "drizzle-orm"
 
 import { db } from "@/db"
-import { writeupForms, writeupSubmissions } from "@/db/schema"
+import { pendingUploads, writeupForms, writeupSubmissions } from "@/db/schema"
 import { env } from "@/lib/env"
-import { checkPdf } from "@/lib/pdf"
+import { assertPdfHeader, PDF_SIGNATURE_RANGE, PdfError } from "@/lib/pdf"
 import { toSlug } from "@/lib/slug"
 import type { SubmissionValues } from "@/lib/validations/writeup"
-import { deleteFile, getPdfLink, isStorageReady, uploadPdf } from "@/storage"
+import {
+  deleteFile,
+  deleteFiles,
+  getPdfLink,
+  getUploadUrl,
+  headFile,
+  isStorageReady,
+  readFileRange,
+} from "@/storage"
 
 export type WriteupForm = typeof writeupForms.$inferSelect
 export type WriteupSubmission = typeof writeupSubmissions.$inferSelect
 type WriteupFormData = Omit<WriteupForm, "id" | "createdAt" | "updatedAt">
 
 const UNIQUE_VIOLATION = "23505"
+const PENDING_WRITEUP_TTL_MS = 10 * 60_000
 
 export function getFormState({
   opensAt,
@@ -91,10 +100,15 @@ export async function saveForm(
   }
 }
 
-/** Deletes the files first, so none are left behind without a record. */
+/** Deletes the files in batch first, so none are left behind without a record. */
 export async function deleteForm(id: string) {
   const submissions = await listSubmissions(id)
-  for (const submission of submissions) await deleteFile(getKey(submission))
+  if (submissions.length > 0 && isStorageReady) {
+    const { failed } = await deleteFiles(submissions.map(getKey))
+    if (failed.length > 0) {
+      throw new Error(`Could not delete ${failed.length} stored writeup file(s)`)
+    }
+  }
   await db.delete(writeupForms).where(eq(writeupForms.id, id))
 }
 
@@ -156,12 +170,36 @@ export class VersionLimitError extends Error {
   }
 }
 
-/** Stores the file, then the submission. Throws `PdfError` or `VersionLimitError`. */
-export async function submitWriteup(
+export class PendingUploadError extends Error {
+  constructor(
+    readonly reason: "not_found" | "expired" | "missing_file" | "closed"
+  ) {
+    super(reason)
+  }
+}
+
+function getWriteupOwnerKey(
+  formId: string,
+  team: string,
+  externalUserId: string | null
+) {
+  return `${formId}:${externalUserId ?? team.toLowerCase()}`
+}
+
+/**
+ * Reserves a pending upload slot and returns a single-use presigned S3 PUT URL
+ * locked to the exact file size and PDF content type.
+ */
+export async function createPendingWriteupUpload(
   form: WriteupForm,
   values: SubmissionValues & { externalUserId?: string | null },
-  file: AsyncIterable<Uint8Array>
-) {
+  fileSize: number
+): Promise<{ uploadId: string; uploadUrl: string }> {
+  const maxBytes = form.maxFileMb * 1024 * 1024
+  if (!Number.isInteger(fileSize) || fileSize <= 0 || fileSize > maxBytes) {
+    throw new PdfError("too_large")
+  }
+
   const externalUserId = values.externalUserId ?? null
   const teamWhere = getTeamSubmissionFilter(form.id, values.team, externalUserId)
 
@@ -175,20 +213,102 @@ export async function submitWriteup(
 
   const id = crypto.randomUUID()
   const key = getKey({ id, formId: form.id })
-  let fileSize = 0
+  const ownerKey = getWriteupOwnerKey(form.id, values.team, externalUserId)
+  const expiresAt = new Date(Date.now() + PENDING_WRITEUP_TTL_MS)
 
-  async function* measure() {
-    for await (const chunk of checkPdf(file, form.maxFileMb * 1024 * 1024)) {
-      fileSize += chunk.byteLength
-      yield chunk
-    }
+  await db.insert(pendingUploads).values({
+    id,
+    key,
+    purpose: "writeup",
+    ownerKey,
+    fileName: "writeup.pdf",
+    contentType: "application/pdf",
+    expectedSize: fileSize,
+    expiresAt,
+  })
+
+  try {
+    const uploadUrl = await getUploadUrl({
+      key,
+      contentType: "application/pdf",
+      contentLength: fileSize,
+    })
+    return { uploadId: id, uploadUrl }
+  } catch (error) {
+    await db.delete(pendingUploads).where(eq(pendingUploads.id, id))
+    throw error
+  }
+}
+
+/**
+ * Verifies the directly-uploaded S3 object (exists, size within limit, valid
+ * PDF signature) and atomically commits it into `writeup_submissions`.
+ * Deletes the S3 object on any validation or version-limit failure.
+ */
+export async function confirmWriteupUpload(
+  form: WriteupForm,
+  values: SubmissionValues & { externalUserId?: string | null },
+  uploadId: string
+) {
+  const externalUserId = values.externalUserId ?? null
+  const ownerKey = getWriteupOwnerKey(form.id, values.team, externalUserId)
+
+  const [pending] = await db
+    .select()
+    .from(pendingUploads)
+    .where(
+      and(
+        eq(pendingUploads.id, uploadId),
+        eq(pendingUploads.purpose, "writeup"),
+        eq(pendingUploads.ownerKey, ownerKey)
+      )
+    )
+  if (!pending) throw new PendingUploadError("not_found")
+
+  const now = new Date()
+  if (pending.expiresAt <= now) {
+    await cleanupRejectedUpload(pending.id, pending.key)
+    throw new PendingUploadError("expired")
+  }
+  if (pending.createdAt >= form.closesAt) {
+    await cleanupRejectedUpload(pending.id, pending.key)
+    throw new PendingUploadError("closed")
   }
 
-  await uploadPdf(key, measure())
+  const head = await headFile(pending.key)
+  if (!head) throw new PendingUploadError("missing_file")
+
+  const maxBytes = form.maxFileMb * 1024 * 1024
+  if (head.size <= 0 || head.size > maxBytes) {
+    await cleanupRejectedUpload(pending.id, pending.key)
+    throw new PdfError("too_large")
+  }
+
+  const header = await readFileRange(
+    pending.key,
+    0,
+    Math.min(head.size, PDF_SIGNATURE_RANGE) - 1
+  )
+  if (!header) throw new PendingUploadError("missing_file")
+
   try {
-    const lockKey = `${form.id}:${externalUserId ?? values.team.toLowerCase()}`
+    assertPdfHeader(header)
+  } catch (error) {
+    await cleanupRejectedUpload(pending.id, pending.key)
+    throw error
+  }
+
+  const teamWhere = getTeamSubmissionFilter(form.id, values.team, externalUserId)
+  try {
     await db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${lockKey}))`)
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${ownerKey}))`)
+
+      const claimed = await tx
+        .delete(pendingUploads)
+        .where(eq(pendingUploads.id, pending.id))
+        .returning({ id: pendingUploads.id })
+      if (claimed.length === 0) throw new PendingUploadError("not_found")
+
       const [current] = await tx
         .select({ count: sql<number>`count(*)::int` })
         .from(writeupSubmissions)
@@ -198,18 +318,55 @@ export async function submitWriteup(
       }
 
       await tx.insert(writeupSubmissions).values({
-        id,
+        id: pending.id,
         formId: form.id,
         team: values.team,
         email: values.email,
         externalUserId,
-        fileSize,
+        fileSize: head.size,
       })
     })
   } catch (error) {
-    await deleteFile(key)
+    if (error instanceof PendingUploadError && error.reason === "not_found") {
+      throw error
+    }
+    await cleanupRejectedUpload(pending.id, pending.key)
     throw error
   }
+}
+
+export async function cancelPendingWriteupUpload(
+  form: WriteupForm,
+  values: SubmissionValues & { externalUserId?: string | null },
+  uploadId: string
+) {
+  const externalUserId = values.externalUserId ?? null
+  const ownerKey = getWriteupOwnerKey(form.id, values.team, externalUserId)
+
+  const [pending] = await db
+    .select({ id: pendingUploads.id, key: pendingUploads.key })
+    .from(pendingUploads)
+    .where(
+      and(
+        eq(pendingUploads.id, uploadId),
+        eq(pendingUploads.purpose, "writeup"),
+        eq(pendingUploads.ownerKey, ownerKey)
+      )
+    )
+  if (!pending) return
+
+  await cleanupRejectedUpload(pending.id, pending.key)
+}
+
+async function cleanupRejectedUpload(id: string, key: string) {
+  try {
+    if (isStorageReady) await deleteFile(key)
+  } catch (error) {
+    console.error(`Could not delete rejected upload ${key}:`, error)
+    // Leave pending row in DB so background cleaner retries S3 deletion.
+    return
+  }
+  await db.delete(pendingUploads).where(eq(pendingUploads.id, id))
 }
 
 function getTeamSubmissionFilter(
@@ -250,6 +407,6 @@ async function getSubmission(id: string) {
   return submission ?? null
 }
 
-function getKey({ id, formId }: Pick<WriteupSubmission, "id" | "formId">) {
-  return `writeups/${formId}/${id}.pdf`
+function getKey(submission: Pick<WriteupSubmission, "id" | "formId">) {
+  return `writeups/${submission.formId}/${submission.id}.pdf`
 }

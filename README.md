@@ -31,6 +31,8 @@ If Docker runs inside WSL, put `wsl` in front of `docker` and keep a WSL termina
 | `bun run db:generate --name <change>` | Create a migration after editing the schema |
 | `bun run db:migrate`                  | Apply migrations                            |
 | `bun run db:studio`                   | Browse the database                         |
+| `bun run storage:setup`               | Create the S3 bucket, CORS & lifecycle rule |
+| `bun run storage:cleanup`             | Sweep expired uploads and orphan S3 objects |
 
 The design follows [DESIGN.md](./DESIGN.md).
 
@@ -57,7 +59,7 @@ cp .env.production.example .env    # then set the address and the secrets
 docker compose up -d --build --wait
 ```
 
-To collect writeups or attach files to scheduled messages, also set the `S3_*` variables to a private bucket, for example on Cloudflare R2 or AWS S3.
+To collect writeups or attach files to scheduled messages, set the `S3_*` variables to a private bucket (such as Cloudflare R2 or AWS S3) and allow CORS (`PUT`, `GET`, `HEAD`, header `Content-Type`) from your `BETTER_AUTH_URL` origin. Files upload directly from browsers to S3 via presigned URLs, and the bot process sweeps expired or orphaned files automatically.
 
 Point your proxy at `http://127.0.0.1:3000`, then create the admin account **right away**: until it exists, anyone who opens `/setup` can create it. For Nginx:
 
@@ -69,7 +71,6 @@ location / {
   proxy_set_header X-Forwarded-Proto $scheme;
   proxy_set_header X-Forwarded-For $remote_addr;  # only this address, for the sign-in limit
   proxy_buffering off;
-  client_max_body_size 100m;  # for writeups
 }
 ```
 

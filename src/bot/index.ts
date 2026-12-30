@@ -4,9 +4,12 @@ import { BotRunner } from "@/bot/runner"
 import { MessageScheduler } from "@/bot/scheduler"
 import { db, pool } from "@/db/client"
 import { bot } from "@/db/schema"
+import { isStorageReady } from "@/storage/client"
+import { runStorageCleanup } from "@/storage/cleanup"
 
 const SYNC_INTERVAL_MS = 2_000
 const RECOVERY_DELAY_MS = 5_000
+const STORAGE_CLEANUP_INTERVAL_MS = 10 * 60_000
 // Any constant works, as long as nothing else locks on the same number.
 const BOT_LOCK_ID = 7_283_002
 
@@ -61,6 +64,9 @@ async function runExclusively() {
     await scheduler.closeInterrupted()
     console.log("Bot process is ready")
 
+    let lastCleanupAt = 0
+    let cleanupInFlight: Promise<void> | null = null
+
     while (!shutdown.signal.aborted && !isLockLost) {
       const [row] = await db.select().from(bot).where(eq(bot.id, 1))
       if (row) await runner.sync(row)
@@ -69,11 +75,37 @@ async function runExclusively() {
         .set({ ...runner.report, heartbeatAt: sql`now()` })
         .where(eq(bot.id, 1))
       await scheduler.sendDue(runner.onlineClient)
+
+      if (
+        isStorageReady &&
+        !cleanupInFlight &&
+        Date.now() - lastCleanupAt >= STORAGE_CLEANUP_INTERVAL_MS
+      ) {
+        lastCleanupAt = Date.now()
+        cleanupInFlight = runStorageCleanup()
+          .then(({ expiredPending, orphanObjects, abortedMultiparts }) => {
+            if (expiredPending + orphanObjects + abortedMultiparts > 0) {
+              console.log(
+                `Storage cleanup removed ${expiredPending} expired pending, ${orphanObjects} orphan object(s), ${abortedMultiparts} stale multipart upload(s)`
+              )
+            }
+          })
+          .catch((error) => {
+            console.error(
+              "Storage cleanup error:",
+              error instanceof Error ? error.message : "unknown error"
+            )
+          })
+          .finally(() => {
+            cleanupInFlight = null
+          })
+      }
+
       await wait(SYNC_INTERVAL_MS)
     }
 
     if (!isLockLost) {
-      await scheduler.finish()
+      await Promise.all([scheduler.finish(), cleanupInFlight])
       await runner.stop()
       await db
         .update(bot)

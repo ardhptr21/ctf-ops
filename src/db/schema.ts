@@ -324,3 +324,30 @@ export const participantSessions = pgTable(
     index("participant_sessions_external_user_idx").on(table.externalUserId),
   ]
 )
+
+export const UPLOAD_PURPOSES = ["writeup", "message_attachment"] as const
+export type UploadPurpose = (typeof UPLOAD_PURPOSES)[number]
+
+/**
+ * Tracks browser-direct presigned S3 uploads until they are verified and
+ * committed to a writeup submission or scheduled message attachment. Expired
+ * rows are swept from both S3 and this table by the background cleaner.
+ */
+export const pendingUploads = pgTable(
+  "pending_uploads",
+  {
+    id: uuid("id").primaryKey(),
+    key: text("key").notNull().unique(),
+    purpose: text("purpose", { enum: UPLOAD_PURPOSES }).notNull(),
+    ownerKey: text("owner_key").notNull(),
+    fileName: text("file_name").notNull(),
+    contentType: text("content_type").notNull(),
+    expectedSize: integer("expected_size").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt,
+  },
+  (table) => [
+    index("pending_uploads_expires_at_idx").on(table.expiresAt),
+    index("pending_uploads_owner_key_idx").on(table.ownerKey),
+  ]
+)

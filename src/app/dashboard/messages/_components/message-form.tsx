@@ -94,6 +94,16 @@ type AttachmentItem =
       previewUrl: string
     }
   | {
+      kind: "pending"
+      key: string
+      uploadId: string
+      fileName: string
+      contentType: string
+      fileSize: number
+      isImage: boolean
+      previewUrl?: string
+    }
+  | {
       kind: "new"
       key: string
       file: File
@@ -104,6 +114,20 @@ type AttachmentItem =
       previewUrl?: string
     }
 
+type PresignAttachmentsResponse =
+  | {
+      ok: true
+      messageId: string
+      uploads: {
+        uploadId: string
+        uploadUrl: string
+        fileName: string
+        contentType: string
+        fileSize: number
+      }[]
+    }
+  | { ok: false; error: string }
+
 type SaveResponse =
   | { ok: true; id: string; message: string }
   | {
@@ -111,6 +135,19 @@ type SaveResponse =
       error: string
       field?: "channelId" | "time" | "attachments"
     }
+
+async function cancelPendingUploads(uploadIds: string[]) {
+  if (uploadIds.length === 0) return
+  try {
+    await fetch("/api/messages/attachments/presign", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uploadIds }),
+    })
+  } catch {
+    // Background sweeper removes expired pending uploads automatically.
+  }
+}
 
 const EMPTY_EMBED: FormValues["embed"] = {
   title: "",
@@ -181,6 +218,9 @@ export function MessageForm({
   )
   const [submittingMode, setSubmittingMode] =
     React.useState<MessageSaveMode | null>(null)
+  const [draftMessageId, setDraftMessageId] = React.useState<string | undefined>(
+    message?.id
+  )
   const objectUrlsRef = React.useRef<Set<string>>(new Set())
 
   React.useEffect(() => {
@@ -293,9 +333,15 @@ export function MessageForm({
 
   function handleRemoveAttachment(item: AttachmentItem) {
     setAttachmentError(null)
-    if (item.kind === "new" && item.previewUrl) {
+    if (
+      (item.kind === "new" || item.kind === "pending") &&
+      item.previewUrl
+    ) {
       URL.revokeObjectURL(item.previewUrl)
       objectUrlsRef.current.delete(item.previewUrl)
+    }
+    if (item.kind === "pending") {
+      void cancelPendingUploads([item.uploadId])
     }
     setAttachments((prev) => prev.filter((entry) => entry.key !== item.key))
 
@@ -324,7 +370,6 @@ export function MessageForm({
     setSubmittingMode(mode)
     setAttachmentError(null)
     try {
-      const formData = new FormData()
       const keepAttachmentIds = attachments
         .filter(
           (item): item is Extract<AttachmentItem, { kind: "saved" }> =>
@@ -332,15 +377,112 @@ export function MessageForm({
         )
         .map((item) => item.id)
 
-      formData.set(
-        "payload",
-        JSON.stringify({ ...values, keepAttachmentIds, mode })
+      const newItems = attachments.filter(
+        (item): item is Extract<AttachmentItem, { kind: "new" }> =>
+          item.kind === "new"
       )
-      for (const item of attachments) {
-        if (item.kind === "new") {
-          formData.append("files", item.file, item.fileName)
+
+      let targetMessageId = draftMessageId
+      let currentAttachments = attachments
+
+      if (newItems.length > 0) {
+        const existingItems = attachments.filter((item) => item.kind !== "new")
+        let presignRes: Response
+        try {
+          presignRes = await fetch("/api/messages/attachments/presign", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              messageId: targetMessageId,
+              usedNames: existingItems.map((item) => item.fileName),
+              existingCount: existingItems.length,
+              existingBytes: existingItems.reduce(
+                (sum, item) => sum + item.fileSize,
+                0
+              ),
+              files: newItems.map((item) => ({
+                fileName: item.fileName,
+                contentType: item.contentType,
+                fileSize: item.fileSize,
+              })),
+            }),
+          })
+        } catch {
+          toast.error("Couldn't reach the server. Try again.")
+          return
         }
+
+        let presign: PresignAttachmentsResponse | null = null
+        try {
+          presign = (await presignRes.json()) as PresignAttachmentsResponse
+        } catch {
+          presign = null
+        }
+
+        if (!presign?.ok) {
+          setAttachmentError(
+            presign?.error ?? "Could not start the file upload. Try again."
+          )
+          return
+        }
+
+        targetMessageId = presign.messageId
+        setDraftMessageId(targetMessageId)
+
+        const uploadResults = await Promise.allSettled(
+          presign.uploads.map(async (slot, index) => {
+            const source = newItems[index]
+            const putRes = await fetch(slot.uploadUrl, {
+              method: "PUT",
+              headers: { "Content-Type": slot.contentType },
+              body: source.file,
+            })
+            if (!putRes.ok) {
+              throw new Error(`Upload failed for "${source.fileName}"`)
+            }
+            return { source, slot }
+          })
+        )
+
+        const failed = uploadResults.find(
+          (res): res is PromiseRejectedResult => res.status === "rejected"
+        )
+        if (failed) {
+          void cancelPendingUploads(
+            presign.uploads.map((slot) => slot.uploadId)
+          )
+          setAttachmentError(
+            "Could not upload one or more files. Check your connection and try again."
+          )
+          return
+        }
+
+        const slotByKey = new Map(
+          newItems.map((item, index) => [item.key, presign.uploads[index]])
+        )
+        currentAttachments = attachments.map((item) => {
+          if (item.kind !== "new") return item
+          const slot = slotByKey.get(item.key)!
+          return {
+            kind: "pending" as const,
+            key: item.key,
+            uploadId: slot.uploadId,
+            fileName: slot.fileName,
+            contentType: slot.contentType,
+            fileSize: slot.fileSize,
+            isImage: item.isImage,
+            previewUrl: item.previewUrl,
+          }
+        })
+        setAttachments(currentAttachments)
       }
+
+      const pendingUploadIds = currentAttachments
+        .filter(
+          (item): item is Extract<AttachmentItem, { kind: "pending" }> =>
+            item.kind === "pending"
+        )
+        .map((item) => item.uploadId)
 
       let response: Response
       try {
@@ -348,7 +490,14 @@ export function MessageForm({
           message ? `/api/messages/${message.id}` : "/api/messages",
           {
             method: message ? "PUT" : "POST",
-            body: formData,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              ...values,
+              keepAttachmentIds,
+              pendingUploadIds,
+              draftMessageId: message ? undefined : targetMessageId,
+              mode,
+            }),
           }
         )
       } catch {

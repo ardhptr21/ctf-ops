@@ -2,12 +2,10 @@ import { revalidatePath } from "next/cache"
 import { z } from "zod"
 
 import {
-  dedupeAttachmentName,
   isPreviewableImage,
   MAX_ATTACHMENT_BYTES,
   MAX_ATTACHMENT_MB,
   MAX_ATTACHMENTS,
-  normalizeContentType,
   parseAttachmentUrl,
 } from "@/lib/attachments"
 import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
@@ -16,11 +14,12 @@ import { getChannelGroups, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
 import { getBotSettings } from "@/lib/bot/settings"
 import { isSameOrigin } from "@/lib/http"
 import {
+  getActivePendingAttachments,
   getMessage,
   saveMessageWithAttachments,
-  type PendingAttachmentUpload,
   type ScheduledMessageAttachment,
   type ScheduledMessageWithAttachments,
+  type VerifiedPendingAttachment,
 } from "@/lib/messages"
 import { formatDateTime, getNextRun, ON_TIME_MS } from "@/lib/schedule"
 import { getSettings } from "@/lib/settings"
@@ -29,10 +28,12 @@ import {
   MESSAGE_SAVE_MODES,
   type MessageState,
 } from "@/lib/validations/message"
-import { isStorageReady } from "@/storage"
+import { headFile, isStorageReady } from "@/storage"
 
 const keepIdsSchema = z.array(z.uuid()).max(MAX_ATTACHMENTS).default([])
+const pendingIdsSchema = z.array(z.uuid()).max(MAX_ATTACHMENTS).default([])
 const modeSchema = z.enum(MESSAGE_SAVE_MODES).default("schedule")
+const draftMessageIdSchema = z.uuid().optional()
 
 type ErrorField = "channelId" | "time" | "attachments"
 
@@ -53,21 +54,9 @@ export async function handleSaveMessage(
   if (!user) return fail(401, "Sign in to continue.")
   if (!hasFeature(user, "messages")) return fail(403, FORBIDDEN_MESSAGE)
 
-  let formData: FormData
-  try {
-    formData = await request.formData()
-  } catch {
-    return fail(400, "Could not read the uploaded data.")
-  }
-
-  const rawPayload = formData.get("payload")
-  if (typeof rawPayload !== "string") {
-    return fail(400, "Check the form and try again.")
-  }
-
   let parsedJson: unknown
   try {
-    parsedJson = JSON.parse(rawPayload)
+    parsedJson = await request.json()
   } catch {
     return fail(400, "Check the form and try again.")
   }
@@ -81,15 +70,22 @@ export async function handleSaveMessage(
   const keepIdsParsed = keepIdsSchema.safeParse(rawObject.keepAttachmentIds)
   if (!keepIdsParsed.success) return fail(400, "Check the form and try again.")
 
+  const pendingIdsParsed = pendingIdsSchema.safeParse(
+    rawObject.pendingUploadIds
+  )
+  if (!pendingIdsParsed.success) {
+    return fail(400, "Check the form and try again.")
+  }
+
   const modeParsed = modeSchema.safeParse(rawObject.mode)
   if (!modeParsed.success) return fail(400, "Check the form and try again.")
   const mode = modeParsed.data
 
-  const rawFiles = formData
-    .getAll("files")
-    .filter((entry): entry is File => entry instanceof File)
+  const draftIdParsed = draftMessageIdSchema.safeParse(rawObject.draftMessageId)
+  if (!draftIdParsed.success) return fail(400, "Check the form and try again.")
 
-  if (rawFiles.length > 0 && !isStorageReady) {
+  const uniquePendingIds = Array.from(new Set(pendingIdsParsed.data))
+  if (uniquePendingIds.length > 0 && !isStorageReady) {
     return fail(503, "File storage isn't set up.", "attachments")
   }
 
@@ -114,18 +110,59 @@ export async function handleSaveMessage(
     )
   }
 
-  const totalCount = keptAttachments.length + rawFiles.length
+  const targetMessageId = id ?? draftIdParsed.data ?? crypto.randomUUID()
+  if (id === null && draftIdParsed.data) {
+    const conflict = await getMessage(draftIdParsed.data)
+    if (conflict) {
+      return fail(409, "This message was already saved.")
+    }
+  }
+
+  const totalCount = keptAttachments.length + uniquePendingIds.length
   if (totalCount > MAX_ATTACHMENTS) {
     return fail(400, `Attach up to ${MAX_ATTACHMENTS} files.`, "attachments")
   }
 
-  let totalBytes = keptAttachments.reduce((sum, att) => sum + att.fileSize, 0)
-  for (const file of rawFiles) {
-    if (file.size === 0) {
-      return fail(400, `"${file.name}" is empty.`, "attachments")
+  const pendingAttachments: VerifiedPendingAttachment[] = []
+  if (uniquePendingIds.length > 0) {
+    const rows = await getActivePendingAttachments(
+      user.id,
+      targetMessageId,
+      uniquePendingIds
+    )
+    const rowById = new Map(rows.map((row) => [row.id, row]))
+    if (rowById.size !== uniquePendingIds.length) {
+      return fail(
+        400,
+        "One or more uploaded files expired. Remove and attach them again.",
+        "attachments"
+      )
     }
-    totalBytes += file.size
+
+    const ordered = uniquePendingIds.map((uploadId) => rowById.get(uploadId)!)
+    const heads = await Promise.all(ordered.map((row) => headFile(row.key)))
+    for (const [index, row] of ordered.entries()) {
+      const head = heads[index]
+      if (!head || head.size <= 0) {
+        return fail(
+          400,
+          `Uploaded file "${row.fileName}" wasn't found. Try attaching it again.`,
+          "attachments"
+        )
+      }
+      pendingAttachments.push({
+        id: row.id,
+        key: row.key,
+        fileName: row.fileName,
+        contentType: row.contentType,
+        fileSize: head.size,
+      })
+    }
   }
+
+  const totalBytes =
+    keptAttachments.reduce((sum, att) => sum + att.fileSize, 0) +
+    pendingAttachments.reduce((sum, att) => sum + att.fileSize, 0)
   if (totalBytes > MAX_ATTACHMENT_BYTES) {
     return fail(
       413,
@@ -133,17 +170,6 @@ export async function handleSaveMessage(
       "attachments"
     )
   }
-
-  const usedNames = new Set(keptAttachments.map((att) => att.fileName))
-  const newUploads: PendingAttachmentUpload[] = rawFiles.map((file) => {
-    const fileName = dedupeAttachmentName(file.name, usedNames)
-    usedNames.add(fileName)
-    return {
-      file,
-      fileName,
-      contentType: normalizeContentType(file.type, fileName),
-    }
-  })
 
   const parsed = createMessageSchema(totalCount, mode).safeParse(rawObject)
   if (!parsed.success) {
@@ -159,7 +185,7 @@ export async function handleSaveMessage(
         fileName,
         contentType,
       })),
-      ...newUploads.map(({ fileName, contentType }) => ({
+      ...pendingAttachments.map(({ fileName, contentType }) => ({
         fileName,
         contentType,
       })),
@@ -231,7 +257,9 @@ export async function handleSaveMessage(
   const group = groups.find(({ channels }) =>
     channels.some((channel) => channel.id === values.channelId)
   )
-  const channel = group?.channels.find(({ id: chId }) => chId === values.channelId)
+  const channel = group?.channels.find(
+    ({ id: chId }) => chId === values.channelId
+  )
   if (!group || !channel) {
     return fail(
       400,
@@ -243,6 +271,7 @@ export async function handleSaveMessage(
   try {
     const saved = await saveMessageWithAttachments({
       id,
+      targetMessageId,
       data: {
         ...values,
         guildId,
@@ -257,9 +286,17 @@ export async function handleSaveMessage(
       },
       keptAttachments,
       removedAttachments,
-      newUploads,
+      pendingAttachments,
     })
-    if (!saved) return fail(404, "This message was deleted.")
+    if ("error" in saved) {
+      return saved.error === "not_found"
+        ? fail(404, "This message was deleted.")
+        : fail(
+            400,
+            "One or more uploaded files expired. Remove and attach them again.",
+            "attachments"
+          )
+    }
 
     revalidatePath("/dashboard")
     revalidatePath("/dashboard/messages")

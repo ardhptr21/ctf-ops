@@ -1,13 +1,37 @@
 import "server-only"
 
-import { and, asc, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm"
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm"
 
 import { db } from "@/db"
-import { scheduledMessageAttachments, scheduledMessages } from "@/db/schema"
+import {
+  pendingUploads,
+  scheduledMessageAttachments,
+  scheduledMessages,
+} from "@/db/schema"
 import { getAttachmentKey } from "@/lib/attachments"
 import { getNextRun, ON_TIME_MS } from "@/lib/schedule"
 import type { MessageState, MessageValues } from "@/lib/validations/message"
-import { deleteFile, getFileLink, isStorageReady, uploadFile } from "@/storage"
+import {
+  deleteFiles,
+  getFileLink,
+  getUploadUrl,
+  isStorageReady,
+} from "@/storage"
+
+const PENDING_ATTACHMENT_TTL_MS = 15 * 60_000
 
 export type ScheduledMessage = typeof scheduledMessages.$inferSelect
 export type ScheduledMessageAttachment =
@@ -32,10 +56,30 @@ type MessageData = MessageValues & {
   lastError?: ScheduledMessage["lastError"]
 }
 
-export type PendingAttachmentUpload = {
-  file: File
+export type VerifiedPendingAttachment = {
+  id: string
+  key: string
   fileName: string
   contentType: string
+  fileSize: number
+}
+
+export type AttachmentPresignRequest = {
+  fileName: string
+  contentType: string
+  fileSize: number
+}
+
+export type AttachmentPresignItem = {
+  uploadId: string
+  uploadUrl: string
+  fileName: string
+  contentType: string
+  fileSize: number
+}
+
+export function getAttachmentOwnerKey(userId: string, messageId: string) {
+  return `${userId}:${messageId}`
 }
 
 export async function listMessages(): Promise<ScheduledMessageListItem[]> {
@@ -116,111 +160,216 @@ export async function getAttachmentLink(id: string) {
   )
 }
 
+/**
+ * Reserves `pending_uploads` rows and returns single-use presigned S3 PUT URLs
+ * scoped to `userId` and `messageId`.
+ */
+export async function createPendingAttachmentUploads({
+  userId,
+  messageId,
+  files,
+}: {
+  userId: string
+  messageId: string
+  files: AttachmentPresignRequest[]
+}): Promise<AttachmentPresignItem[]> {
+  const ownerKey = getAttachmentOwnerKey(userId, messageId)
+  const expiresAt = new Date(Date.now() + PENDING_ATTACHMENT_TTL_MS)
+
+  const prepared = files.map((file) => {
+    const id = crypto.randomUUID()
+    return {
+      id,
+      key: getAttachmentKey(messageId, id),
+      purpose: "message_attachment" as const,
+      ownerKey,
+      fileName: file.fileName,
+      contentType: file.contentType,
+      expectedSize: file.fileSize,
+      expiresAt,
+    }
+  })
+
+  await db.insert(pendingUploads).values(prepared)
+
+  try {
+    return await Promise.all(
+      prepared.map(async (item) => ({
+        uploadId: item.id,
+        uploadUrl: await getUploadUrl({
+          key: item.key,
+          contentType: item.contentType,
+          contentLength: item.expectedSize,
+        }),
+        fileName: item.fileName,
+        contentType: item.contentType,
+        fileSize: item.expectedSize,
+      }))
+    )
+  } catch (error) {
+    await db
+      .delete(pendingUploads)
+      .where(
+        inArray(
+          pendingUploads.id,
+          prepared.map((item) => item.id)
+        )
+      )
+    throw error
+  }
+}
+
+export async function getActivePendingAttachments(
+  userId: string,
+  messageId: string,
+  uploadIds: string[]
+) {
+  if (uploadIds.length === 0) return []
+  const ownerKey = getAttachmentOwnerKey(userId, messageId)
+  return db
+    .select()
+    .from(pendingUploads)
+    .where(
+      and(
+        inArray(pendingUploads.id, uploadIds),
+        eq(pendingUploads.purpose, "message_attachment"),
+        eq(pendingUploads.ownerKey, ownerKey),
+        gt(pendingUploads.expiresAt, new Date())
+      )
+    )
+}
+
+export async function cancelPendingAttachmentUploads(
+  userId: string,
+  uploadIds: string[]
+) {
+  if (uploadIds.length === 0) return
+  const rows = await db
+    .select({ id: pendingUploads.id, key: pendingUploads.key })
+    .from(pendingUploads)
+    .where(
+      and(
+        inArray(pendingUploads.id, uploadIds),
+        eq(pendingUploads.purpose, "message_attachment"),
+        like(pendingUploads.ownerKey, `${userId}:%`)
+      )
+    )
+  if (rows.length === 0) return
+
+  if (isStorageReady) {
+    const { deleted } = await deleteFiles(rows.map((row) => row.key))
+    const deletedSet = new Set(deleted)
+    const idsToDelete = rows
+      .filter((row) => deletedSet.has(row.key))
+      .map((row) => row.id)
+    if (idsToDelete.length > 0) {
+      await db
+        .delete(pendingUploads)
+        .where(inArray(pendingUploads.id, idsToDelete))
+    }
+    return
+  }
+
+  await db
+    .delete(pendingUploads)
+    .where(
+      inArray(
+        pendingUploads.id,
+        rows.map((row) => row.id)
+      )
+    )
+}
+
 export async function saveMessageWithAttachments({
   id,
+  targetMessageId,
   data,
   keptAttachments,
   removedAttachments,
-  newUploads,
+  pendingAttachments,
 }: {
   id: string | null
+  targetMessageId: string
   data: MessageData
   keptAttachments: ScheduledMessageAttachment[]
   removedAttachments: ScheduledMessageAttachment[]
-  newUploads: PendingAttachmentUpload[]
-}): Promise<{ id: string } | null> {
-  const messageId = id ?? crypto.randomUUID()
-  const prepared = newUploads.map((upload) => ({
-    ...upload,
-    id: crypto.randomUUID(),
-  }))
-
-  const uploadedKeys: string[] = []
-  try {
-    const uploadResults = await Promise.allSettled(
-      prepared.map(async (item) => {
-        const key = getAttachmentKey(messageId, item.id)
-        await uploadFile(
-          key,
-          item.file.stream() as AsyncIterable<Uint8Array>,
-          item.contentType
-        )
-        return key
-      })
-    )
-    for (const result of uploadResults) {
-      if (result.status === "fulfilled") uploadedKeys.push(result.value)
-    }
-    const firstFailure = uploadResults.find(
-      (result): result is PromiseRejectedResult => result.status === "rejected"
-    )
-    if (firstFailure) throw firstFailure.reason
-
-    const saved = await db.transaction(async (tx) => {
-      if (id === null) {
-        await tx.insert(scheduledMessages).values({ id: messageId, ...data })
-      } else {
-        const updated = await tx
-          .update(scheduledMessages)
-          .set(data)
-          .where(eq(scheduledMessages.id, id))
-          .returning({ id: scheduledMessages.id })
-        if (updated.length === 0) return false
-      }
-
-      if (removedAttachments.length > 0) {
-        await tx.delete(scheduledMessageAttachments).where(
-          and(
-            eq(scheduledMessageAttachments.messageId, messageId),
-            inArray(
-              scheduledMessageAttachments.id,
-              removedAttachments.map((att) => att.id)
-            )
+  pendingAttachments: VerifiedPendingAttachment[]
+}): Promise<{ id: string } | { error: "not_found" | "pending_missing" }> {
+  const result = await db.transaction(async (tx) => {
+    if (pendingAttachments.length > 0) {
+      const claimed = await tx
+        .delete(pendingUploads)
+        .where(
+          inArray(
+            pendingUploads.id,
+            pendingAttachments.map((item) => item.id)
           )
         )
+        .returning({ id: pendingUploads.id })
+      if (claimed.length !== pendingAttachments.length) {
+        return { error: "pending_missing" as const }
       }
-
-      for (const [index, att] of keptAttachments.entries()) {
-        if (att.position !== index) {
-          await tx
-            .update(scheduledMessageAttachments)
-            .set({ position: index })
-            .where(eq(scheduledMessageAttachments.id, att.id))
-        }
-      }
-
-      if (prepared.length > 0) {
-        await tx.insert(scheduledMessageAttachments).values(
-          prepared.map((item, index) => ({
-            id: item.id,
-            messageId,
-            fileName: item.fileName,
-            contentType: item.contentType,
-            fileSize: item.file.size,
-            position: keptAttachments.length + index,
-          }))
-        )
-      }
-
-      return true
-    })
-
-    if (!saved) {
-      await deleteKeysBestEffort(uploadedKeys)
-      return null
     }
-  } catch (error) {
-    await deleteKeysBestEffort(uploadedKeys)
-    throw error
-  }
+
+    if (id === null) {
+      await tx
+        .insert(scheduledMessages)
+        .values({ id: targetMessageId, ...data })
+    } else {
+      const updated = await tx
+        .update(scheduledMessages)
+        .set(data)
+        .where(eq(scheduledMessages.id, id))
+        .returning({ id: scheduledMessages.id })
+      if (updated.length === 0) return { error: "not_found" as const }
+    }
+
+    if (removedAttachments.length > 0) {
+      await tx.delete(scheduledMessageAttachments).where(
+        and(
+          eq(scheduledMessageAttachments.messageId, targetMessageId),
+          inArray(
+            scheduledMessageAttachments.id,
+            removedAttachments.map((att) => att.id)
+          )
+        )
+      )
+    }
+
+    for (const [index, att] of keptAttachments.entries()) {
+      if (att.position !== index) {
+        await tx
+          .update(scheduledMessageAttachments)
+          .set({ position: index })
+          .where(eq(scheduledMessageAttachments.id, att.id))
+      }
+    }
+
+    if (pendingAttachments.length > 0) {
+      await tx.insert(scheduledMessageAttachments).values(
+        pendingAttachments.map((item, index) => ({
+          id: item.id,
+          messageId: targetMessageId,
+          fileName: item.fileName,
+          contentType: item.contentType,
+          fileSize: item.fileSize,
+          position: keptAttachments.length + index,
+        }))
+      )
+    }
+
+    return { id: targetMessageId }
+  })
+
+  if ("error" in result) return result
 
   if (removedAttachments.length > 0 && isStorageReady) {
     await deleteKeysBestEffort(
-      removedAttachments.map((att) => getAttachmentKey(messageId, att.id))
+      removedAttachments.map((att) => getAttachmentKey(targetMessageId, att.id))
     )
   }
 
-  return { id: messageId }
+  return result
 }
 
 export async function pauseMessage(
@@ -360,13 +509,13 @@ export async function deleteMessage(id: string) {
 }
 
 async function deleteKeysBestEffort(keys: string[]) {
-  await Promise.allSettled(
-    keys.map(async (key) => {
-      try {
-        await deleteFile(key)
-      } catch (error) {
-        console.error(`Could not delete stored file ${key}:`, error)
-      }
-    })
-  )
+  if (keys.length === 0) return
+  try {
+    const { failed } = await deleteFiles(keys)
+    if (failed.length > 0) {
+      console.error(`Could not delete ${failed.length} stored attachment(s)`)
+    }
+  } catch (error) {
+    console.error("Could not delete stored attachments:", error)
+  }
 }
