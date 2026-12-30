@@ -138,6 +138,8 @@ export const settings = pgTable(
     id: integer("id").primaryKey().default(1),
     timezone: text("timezone").notNull().default("UTC"),
     guildId: text("guild_id"),
+    testChannelId: text("test_channel_id"),
+    testChannelName: text("test_channel_name"),
   },
   (table) => [check("settings_single_row", sql`${table.id} = 1`)]
 )

@@ -64,7 +64,7 @@ export default function MessagesPage() {
 async function Messages() {
   const user = await requireUser()
   if (!hasFeature(user, "messages")) return <ForbiddenPage />
-  const [messages, { timezone }, bot] = await Promise.all([
+  const [messages, { timezone, testChannelName }, bot] = await Promise.all([
     listMessages(),
     getSettings(),
     getBotSettings(),
@@ -109,6 +109,7 @@ async function Messages() {
                   message={message}
                   timezone={timezone}
                   isBotOnline={bot.state === "online"}
+                  testChannelName={testChannelName}
                 />
               ))}
             </TableBody>
@@ -124,10 +125,12 @@ function MessageRow({
   message,
   timezone,
   isBotOnline,
+  testChannelName,
 }: {
   message: ScheduledMessageListItem
   timezone: string
   isBotOnline: boolean
+  testChannelName: string | null
 }) {
   const {
     id,
@@ -202,6 +205,7 @@ function MessageRow({
           status={status}
           lastResult={lastResult}
           isBotOnline={isBotOnline}
+          testChannelName={testChannelName}
         />
       </TableCell>
     </TableRow>

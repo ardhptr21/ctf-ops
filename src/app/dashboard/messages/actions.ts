@@ -3,11 +3,14 @@
 import { refresh } from "next/cache"
 import { z } from "zod"
 
+import { getAttachmentKey } from "@/lib/attachments"
 import { FORBIDDEN_MESSAGE, hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
+import { sendTestMessage } from "@/lib/bot/server"
 import { getBotSettings } from "@/lib/bot/settings"
 import {
   deleteMessage,
+  getMessage,
   pauseMessage,
   queueImmediateSend,
   resumeMessage,
@@ -106,4 +109,30 @@ export async function sendMessageNowAction(
 
   refresh()
   return { ok: true, message: `Sending to #${result.channelName}…` }
+}
+
+export async function sendTestMessageAction(
+  id: unknown
+): Promise<{ ok: true; message: string } | { error: string }> {
+  const user = await requireUser()
+  if (!hasFeature(user, "messages")) return { error: FORBIDDEN_MESSAGE }
+
+  const parsed = z.uuid().safeParse(id)
+  if (!parsed.success) return { error: "Message not found." }
+
+  const message = await getMessage(parsed.data)
+  if (!message) return { error: "This message was deleted." }
+
+  const result = await sendTestMessage({
+    content: message.content,
+    embed: message.embed,
+    attachments: message.attachments.map((att) => ({
+      key: getAttachmentKey(message.id, att.id),
+      fileName: att.fileName,
+      contentType: att.contentType,
+    })),
+  })
+  if (!result.ok) return { error: result.error }
+
+  return { ok: true, message: `Test sent to #${result.channelName}` }
 }

@@ -24,12 +24,13 @@ type MessageEditorProps = {
 
 /** Loads what the form needs from Discord. Call `requireUser()` before it. */
 export async function MessageEditor({ message }: MessageEditorProps) {
-  const [channels, roles, { timezone }, bot] = await Promise.all([
-    getChannelGroups(),
-    getRoles(),
-    getSettings(),
-    getBotSettings(),
-  ])
+  const [channels, roles, { timezone, testChannelName }, bot] =
+    await Promise.all([
+      getChannelGroups(),
+      getRoles(),
+      getSettings(),
+      getBotSettings(),
+    ])
 
   if (!channels.ok) {
     return (
@@ -53,6 +54,7 @@ export async function MessageEditor({ message }: MessageEditorProps) {
       message={message}
       botName={bot.name ?? "Bot"}
       isBotOnline={bot.state === "online"}
+      testChannelName={testChannelName}
       channelGroups={channels.data.groups}
       roles={roles}
       timezone={timezone}

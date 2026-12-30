@@ -102,4 +102,28 @@ export function createMessageSchema(
   )
 }
 
+export function createTestMessageSchema(attachmentCount = 0) {
+  return z
+    .object({
+      content: messageBaseSchema.shape.content,
+      embed: embedSchema.nullable(),
+    })
+    .superRefine(({ content, embed }, context) => {
+      if (!embed && !content && attachmentCount === 0) {
+        context.addIssue({
+          code: "custom",
+          path: ["content"],
+          message: "Write a message or attach a file.",
+        })
+      }
+      if (embed && !embed.title && !embed.description && !embed.imageUrl) {
+        context.addIssue({
+          code: "custom",
+          path: ["embed", "title"],
+          message: "Add a title, a description, or an image.",
+        })
+      }
+    })
+}
+
 export type MessageValues = z.infer<typeof messageBaseSchema>

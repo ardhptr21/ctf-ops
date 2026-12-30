@@ -3,6 +3,7 @@
 import * as React from "react"
 import Link from "next/link"
 import {
+  FlaskConicalIcon,
   PauseIcon,
   PencilIcon,
   PlayIcon,
@@ -22,6 +23,7 @@ import {
   pauseMessageAction,
   resumeMessageAction,
   sendMessageNowAction,
+  sendTestMessageAction,
 } from "../actions"
 import type { MessageDisplayStatus } from "./message-status"
 
@@ -33,6 +35,7 @@ type MessageRowActionsProps = {
   status: MessageDisplayStatus
   lastResult: ScheduledMessageListItem["lastResult"]
   isBotOnline: boolean
+  testChannelName: string | null
 }
 
 export function MessageRowActions({
@@ -43,6 +46,7 @@ export function MessageRowActions({
   status,
   lastResult,
   isBotOnline,
+  testChannelName,
 }: MessageRowActionsProps) {
   const [isToggling, startToggle] = React.useTransition()
   const isSending = status === "sending"
@@ -122,6 +126,37 @@ export function MessageRowActions({
 
   return (
     <div className="flex justify-end gap-1">
+      <ConfirmButton
+        title="Send a test copy?"
+        description={
+          <>
+            This will send <Highlight>{preview}</Highlight> to{" "}
+            <Highlight>#{testChannelName ?? "test-channel"}</Highlight> without
+            changing its schedule. Mentions are muted.
+          </>
+        }
+        confirmLabel="Send test"
+        pendingLabel="Sending…"
+        confirmVariant="default"
+        successMessage={`Test sent to #${testChannelName ?? "test-channel"}`}
+        action={sendTestMessageAction.bind(null, id)}
+        trigger={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={!testChannelName}
+            aria-label={`Send test of "${preview}"`}
+            title={
+              testChannelName
+                ? `Send test to #${testChannelName}`
+                : "Set a test channel in Bot settings"
+            }
+          >
+            <FlaskConicalIcon />
+          </Button>
+        }
+      />
+
       {!isSending && (
         <ConfirmButton
           title={sendTitle}

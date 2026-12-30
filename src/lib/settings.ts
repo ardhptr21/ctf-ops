@@ -9,17 +9,56 @@ import { getNextRun } from "@/lib/schedule"
 
 export const getSettings = cache(async () => {
   const [row] = await db
-    .select({ timezone: settings.timezone, guildId: settings.guildId })
+    .select({
+      timezone: settings.timezone,
+      guildId: settings.guildId,
+      testChannelId: settings.testChannelId,
+      testChannelName: settings.testChannelName,
+    })
     .from(settings)
     .where(eq(settings.id, 1))
-  return row ?? { timezone: "UTC", guildId: null }
+  return (
+    row ?? {
+      timezone: "UTC",
+      guildId: null,
+      testChannelId: null,
+      testChannelName: null,
+    }
+  )
 })
 
 export async function saveGuildId(guildId: string) {
+  await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ guildId: settings.guildId })
+      .from(settings)
+      .where(eq(settings.id, 1))
+    const changed = existing?.guildId !== guildId
+
+    await tx
+      .insert(settings)
+      .values({ id: 1, guildId })
+      .onConflictDoUpdate({
+        target: settings.id,
+        set: changed
+          ? { guildId, testChannelId: null, testChannelName: null }
+          : { guildId },
+      })
+  })
+}
+
+export async function saveTestChannel(
+  channel: { id: string; name: string } | null
+) {
+  const testChannelId = channel?.id ?? null
+  const testChannelName = channel?.name ?? null
   await db
     .insert(settings)
-    .values({ id: 1, guildId })
-    .onConflictDoUpdate({ target: settings.id, set: { guildId } })
+    .values({ id: 1, testChannelId, testChannelName })
+    .onConflictDoUpdate({
+      target: settings.id,
+      set: { testChannelId, testChannelName },
+    })
 }
 
 /** Scheduled messages keep their date and time, but in the new timezone. */

@@ -13,7 +13,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { hasFeature } from "@/lib/auth/permissions"
 import { requireUser } from "@/lib/auth/session"
-import { getServers, SERVER_ERROR_MESSAGES } from "@/lib/bot/server"
+import {
+  getChannelGroups,
+  getServers,
+  SERVER_ERROR_MESSAGES,
+} from "@/lib/bot/server"
 import { getBotSettings } from "@/lib/bot/settings"
 import { getSettings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
@@ -21,6 +25,7 @@ import { cn } from "@/lib/utils"
 import { AutoRefresh } from "../_components/auto-refresh"
 import { StatusCard } from "../_components/status-card"
 import { ServerForm } from "./_components/server-form"
+import { TestChannelForm } from "./_components/test-channel-form"
 import { TokenForm } from "./_components/token-form"
 
 export const metadata: Metadata = {
@@ -51,6 +56,7 @@ async function Settings() {
     <div className={cn("grid gap-6", settings.hasToken && "lg:grid-cols-2")}>
       <StatusCard settings={settings} />
       {settings.hasToken && <ServerCard />}
+      {settings.hasToken && <TestChannelCard />}
       <Card className="col-span-full">
         <CardHeader>
           <CardTitle>
@@ -106,6 +112,45 @@ async function ServerCard() {
           />
         ) : (
           <p role="status">{SERVER_ERROR_MESSAGES[servers.error]}</p>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+async function TestChannelCard() {
+  const [channels, { testChannelId }] = await Promise.all([
+    getChannelGroups(),
+    getSettings(),
+  ])
+
+  return (
+    <Card className="col-span-full">
+      <CardHeader>
+        <CardTitle>
+          <h2>Test channel</h2>
+        </CardTitle>
+        <CardDescription>
+          Global destination for &ldquo;Send test&rdquo; on scheduled messages.
+          Mentions are muted in test sends so you can check embeds and files
+          safely.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {channels.ok ? (
+          <TestChannelForm
+            key={`${channels.data.guildId}:${testChannelId ?? "none"}`}
+            channelId={
+              channels.data.groups
+                .flatMap(({ channels: list }) => list)
+                .find(({ id }) => id === testChannelId)?.id ?? null
+            }
+            groups={channels.data.groups}
+          />
+        ) : (
+          <p role="status" className="text-muted-foreground">
+            {SERVER_ERROR_MESSAGES[channels.error]}
+          </p>
         )}
       </CardContent>
     </Card>

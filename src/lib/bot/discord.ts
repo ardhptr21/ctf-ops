@@ -84,3 +84,129 @@ export function listRoles(token: string, guildId: string) {
     rolesSchema
   )
 }
+
+export type DiscordSendError =
+  | "invalid_token"
+  | "channel_not_found"
+  | "missing_permission"
+  | "file_too_large"
+  | "rejected"
+  | "unavailable"
+
+export type DiscordSendFile = {
+  name: string
+  contentType: string
+  buffer: Buffer
+}
+
+export type DiscordSendPayload = {
+  content: string
+  embed: {
+    title: string
+    description: string
+    url: string
+    color: string
+    imageUrl: string
+    thumbnailUrl: string
+    footer: string
+  } | null
+}
+
+/** Sends a message via Discord REST API with mentions muted (used for test sends). */
+export async function sendChannelMessage(
+  token: string,
+  channelId: string,
+  { content, embed }: DiscordSendPayload,
+  files: DiscordSendFile[] = []
+): Promise<{ ok: true } | { ok: false; error: DiscordSendError }> {
+  const payload = {
+    content: content || undefined,
+    embeds: embed
+      ? [
+          {
+            title: embed.title || undefined,
+            description: embed.description || undefined,
+            url: embed.url || undefined,
+            color: Number.parseInt(embed.color.slice(1), 16),
+            image: embed.imageUrl ? { url: embed.imageUrl } : undefined,
+            thumbnail: embed.thumbnailUrl
+              ? { url: embed.thumbnailUrl }
+              : undefined,
+            footer: embed.footer ? { text: embed.footer } : undefined,
+          },
+        ]
+      : undefined,
+    allowed_mentions: { parse: [] },
+    ...(files.length > 0
+      ? {
+          attachments: files.map((file, id) => ({
+            id,
+            filename: file.name,
+          })),
+        }
+      : {}),
+  }
+
+  let body: BodyInit
+  const headers: Record<string, string> = {
+    Authorization: `Bot ${token}`,
+    "User-Agent": "DiscordBot (self-hosted, 1.0)",
+  }
+
+  if (files.length === 0) {
+    headers["Content-Type"] = "application/json"
+    body = JSON.stringify(payload)
+  } else {
+    const formData = new FormData()
+    formData.set("payload_json", JSON.stringify(payload))
+    for (const [index, file] of files.entries()) {
+      formData.append(
+        `files[${index}]`,
+        new Blob([new Uint8Array(file.buffer)], {
+          type: file.contentType || "application/octet-stream",
+        }),
+        file.name
+      )
+    }
+    body = formData
+  }
+
+  try {
+    const response = await fetch(
+      `${API_URL}/channels/${encodeURIComponent(channelId)}/messages`,
+      {
+        method: "POST",
+        headers,
+        body,
+        cache: "no-store",
+        signal: AbortSignal.timeout(30_000),
+      }
+    )
+
+    if (response.ok) return { ok: true }
+    if (response.status === 401) return { ok: false, error: "invalid_token" }
+    if (response.status === 413) return { ok: false, error: "file_too_large" }
+
+    let code: number | undefined
+    try {
+      const json = (await response.json()) as { code?: number }
+      code = json.code
+    } catch {
+      code = undefined
+    }
+
+    if (response.status === 404 || code === 10003) {
+      return { ok: false, error: "channel_not_found" }
+    }
+    if (response.status === 403 || code === 50001 || code === 50013) {
+      return { ok: false, error: "missing_permission" }
+    }
+    if (code === 40005) return { ok: false, error: "file_too_large" }
+    if (response.status >= 400 && response.status < 500) {
+      return { ok: false, error: "rejected" }
+    }
+    return { ok: false, error: "unavailable" }
+  } catch {
+    return { ok: false, error: "unavailable" }
+  }
+}

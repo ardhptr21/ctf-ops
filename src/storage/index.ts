@@ -7,6 +7,7 @@ import { isPreviewableImage } from "@/lib/attachments"
 import {
   deleteFile,
   deleteFiles,
+  getFileBuffer,
   headFile,
   isStorageReady,
   readFileRange,
@@ -16,7 +17,14 @@ import {
 const LINK_EXPIRES_IN_SECONDS = 5 * 60
 export const UPLOAD_URL_EXPIRES_IN_SECONDS = 5 * 60
 
-export { deleteFile, deleteFiles, headFile, isStorageReady, readFileRange }
+export {
+  deleteFile,
+  deleteFiles,
+  getFileBuffer,
+  headFile,
+  isStorageReady,
+  readFileRange,
+}
 
 function getStorage() {
   if (!storage) throw new Error("File storage isn't set up")

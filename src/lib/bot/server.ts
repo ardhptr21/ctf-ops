@@ -9,10 +9,15 @@ import {
   listChannels,
   listRoles,
   listServers,
+  sendChannelMessage,
   type DiscordError,
+  type DiscordSendError,
+  type DiscordSendFile,
+  type DiscordSendPayload,
 } from "@/lib/bot/discord"
 import { decrypt } from "@/lib/crypto"
 import { getSettings } from "@/lib/settings"
+import { getFileBuffer, isStorageReady } from "@/storage"
 
 type ServerError = DiscordError | "no_token" | "no_server"
 type Result<T> = { ok: true; data: T } | { ok: false; error: ServerError }
@@ -121,4 +126,82 @@ export async function getRoles(): Promise<Role[]> {
       .sort((a, b) => b.position - a.position)
       .map(({ id, name }) => ({ id, name }))
   )
+}
+
+const TEST_SEND_ERROR_MESSAGES: Record<DiscordSendError, string> = {
+  invalid_token:
+    "Discord rejected the bot token. Save a new one in Bot settings.",
+  channel_not_found:
+    "The test channel no longer exists. Choose another one in Bot settings.",
+  missing_permission:
+    "The bot isn't allowed to write in the test channel.",
+  file_too_large: "The attachments are too large for this server.",
+  rejected: "Discord rejected the message. Check its text and links.",
+  unavailable: "Couldn't reach Discord. Try again in a moment.",
+}
+
+export type TestAttachmentRef = {
+  key: string
+  fileName: string
+  contentType: string
+}
+
+/** Sends a non-destructive preview copy to the configured global test channel. */
+export async function sendTestMessage({
+  content,
+  embed,
+  attachments = [],
+}: DiscordSendPayload & {
+  attachments?: TestAttachmentRef[]
+}): Promise<{ ok: true; channelName: string } | { ok: false; error: string }> {
+  const [token, { guildId, testChannelId, testChannelName }] =
+    await Promise.all([getToken(), getSettings()])
+  if (!token) return { ok: false, error: SERVER_ERROR_MESSAGES.no_token }
+  if (!guildId) return { ok: false, error: SERVER_ERROR_MESSAGES.no_server }
+  if (!testChannelId) {
+    return {
+      ok: false,
+      error: "Choose a test channel in Bot settings first.",
+    }
+  }
+
+  let files: DiscordSendFile[] = []
+  if (attachments.length > 0) {
+    if (!isStorageReady) {
+      return {
+        ok: false,
+        error: "Couldn't load the attached files from storage.",
+      }
+    }
+    try {
+      files = await Promise.all(
+        attachments.map(async (att) => ({
+          name: att.fileName,
+          contentType: att.contentType,
+          buffer: await getFileBuffer(att.key),
+        }))
+      )
+    } catch (error) {
+      console.error(
+        "Could not load attachments for a test message:",
+        error instanceof Error ? error.message : "unknown error"
+      )
+      return {
+        ok: false,
+        error: "Couldn't load the attached files from storage.",
+      }
+    }
+  }
+
+  const result = await sendChannelMessage(
+    token,
+    testChannelId,
+    { content, embed },
+    files
+  )
+  if (!result.ok) {
+    return { ok: false, error: TEST_SEND_ERROR_MESSAGES[result.error] }
+  }
+
+  return { ok: true, channelName: testChannelName ?? "test-channel" }
 }

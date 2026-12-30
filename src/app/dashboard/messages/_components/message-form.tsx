@@ -7,6 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import {
   ExternalLinkIcon,
   FileIcon,
+  FlaskConicalIcon,
   HardDriveIcon,
   ImageIcon,
   SendIcon,
@@ -21,6 +22,7 @@ import {
 } from "react-hook-form"
 import { toast } from "sonner"
 
+import { ChannelOptions } from "@/components/shared/channel-options"
 import { FileDropzone } from "@/components/shared/file-dropzone"
 import { TextField } from "@/components/shared/text-field"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -43,9 +45,7 @@ import {
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
@@ -66,6 +66,7 @@ import type { ChannelGroup, Role } from "@/lib/bot/server"
 import type { ScheduledMessageWithAttachments } from "@/lib/messages"
 import {
   createMessageSchema,
+  createTestMessageSchema,
   REPEATS,
   type MessageSaveMode,
   type MessageValues,
@@ -183,6 +184,7 @@ type MessageFormProps = {
   message?: ScheduledMessageWithAttachments
   botName: string
   isBotOnline: boolean
+  testChannelName: string | null
   channelGroups: ChannelGroup[]
   roles: Role[]
   timezone: string
@@ -194,6 +196,7 @@ export function MessageForm({
   message,
   botName,
   isBotOnline,
+  testChannelName,
   channelGroups,
   roles,
   timezone,
@@ -218,6 +221,7 @@ export function MessageForm({
   )
   const [submittingMode, setSubmittingMode] =
     React.useState<MessageSaveMode | null>(null)
+  const [isSendingTest, setIsSendingTest] = React.useState(false)
   const [draftMessageId, setDraftMessageId] = React.useState<string | undefined>(
     message?.id
   )
@@ -366,123 +370,210 @@ export function MessageForm({
     })
   }
 
+  async function ensureAttachmentsUploaded(): Promise<{
+    targetMessageId: string | undefined
+    keepAttachmentIds: string[]
+    pendingUploadIds: string[]
+  } | null> {
+    const keepAttachmentIds = attachments
+      .filter(
+        (item): item is Extract<AttachmentItem, { kind: "saved" }> =>
+          item.kind === "saved"
+      )
+      .map((item) => item.id)
+
+    const newItems = attachments.filter(
+      (item): item is Extract<AttachmentItem, { kind: "new" }> =>
+        item.kind === "new"
+    )
+
+    let targetMessageId = draftMessageId
+    let currentAttachments = attachments
+
+    if (newItems.length > 0) {
+      const existingItems = attachments.filter((item) => item.kind !== "new")
+      let presignRes: Response
+      try {
+        presignRes = await fetch("/api/messages/attachments/presign", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messageId: targetMessageId,
+            usedNames: existingItems.map((item) => item.fileName),
+            existingCount: existingItems.length,
+            existingBytes: existingItems.reduce(
+              (sum, item) => sum + item.fileSize,
+              0
+            ),
+            files: newItems.map((item) => ({
+              fileName: item.fileName,
+              contentType: item.contentType,
+              fileSize: item.fileSize,
+            })),
+          }),
+        })
+      } catch {
+        toast.error("Couldn't reach the server. Try again.")
+        return null
+      }
+
+      let presign: PresignAttachmentsResponse | null = null
+      try {
+        presign = (await presignRes.json()) as PresignAttachmentsResponse
+      } catch {
+        presign = null
+      }
+
+      if (!presign?.ok) {
+        setAttachmentError(
+          presign?.error ?? "Could not start the file upload. Try again."
+        )
+        return null
+      }
+
+      targetMessageId = presign.messageId
+      setDraftMessageId(targetMessageId)
+
+      const uploadResults = await Promise.allSettled(
+        presign.uploads.map(async (slot, index) => {
+          const source = newItems[index]
+          const putRes = await fetch(slot.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": slot.contentType },
+            body: source.file,
+          })
+          if (!putRes.ok) {
+            throw new Error(`Upload failed for "${source.fileName}"`)
+          }
+          return { source, slot }
+        })
+      )
+
+      const failed = uploadResults.find(
+        (res): res is PromiseRejectedResult => res.status === "rejected"
+      )
+      if (failed) {
+        void cancelPendingUploads(presign.uploads.map((slot) => slot.uploadId))
+        setAttachmentError(
+          "Could not upload one or more files. Check your connection and try again."
+        )
+        return null
+      }
+
+      const slotByKey = new Map(
+        newItems.map((item, index) => [item.key, presign.uploads[index]])
+      )
+      currentAttachments = attachments.map((item) => {
+        if (item.kind !== "new") return item
+        const slot = slotByKey.get(item.key)!
+        return {
+          kind: "pending" as const,
+          key: item.key,
+          uploadId: slot.uploadId,
+          fileName: slot.fileName,
+          contentType: slot.contentType,
+          fileSize: slot.fileSize,
+          isImage: item.isImage,
+          previewUrl: item.previewUrl,
+        }
+      })
+      setAttachments(currentAttachments)
+    }
+
+    const pendingUploadIds = currentAttachments
+      .filter(
+        (item): item is Extract<AttachmentItem, { kind: "pending" }> =>
+          item.kind === "pending"
+      )
+      .map((item) => item.uploadId)
+
+    return { targetMessageId, keepAttachmentIds, pendingUploadIds }
+  }
+
+  async function handleSendTest() {
+    setAttachmentError(null)
+    clearErrors(["content", "embed"])
+
+    const current = getValues()
+    const candidate = {
+      content: current.content,
+      embed: current.type === "embed" ? current.embed : null,
+    }
+    const parsed = createTestMessageSchema(attachments.length).safeParse(
+      candidate
+    )
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const path = issue.path.join(".")
+        if (path === "content") {
+          setError("content", { message: issue.message })
+        } else if (path.startsWith("embed.")) {
+          setError(path as `embed.${keyof FormValues["embed"]}`, {
+            message: issue.message,
+          })
+        } else {
+          toast.error(issue.message)
+        }
+      }
+      return
+    }
+
+    setIsSendingTest(true)
+    try {
+      const uploaded = await ensureAttachmentsUploaded()
+      if (!uploaded) return
+
+      let response: Response
+      try {
+        response = await fetch("/api/messages/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            content: parsed.data.content,
+            embed: parsed.data.embed,
+            messageId: message?.id,
+            draftMessageId: message ? undefined : uploaded.targetMessageId,
+            keepAttachmentIds: uploaded.keepAttachmentIds,
+            pendingUploadIds: uploaded.pendingUploadIds,
+          }),
+        })
+      } catch {
+        toast.error("Couldn't reach the server. Try again.")
+        return
+      }
+
+      let result: { ok: boolean; message?: string; error?: string; field?: string } | null = null
+      try {
+        result = (await response.json()) as {
+          ok: boolean
+          message?: string
+          error?: string
+          field?: string
+        }
+      } catch {
+        result = null
+      }
+
+      if (!result?.ok) {
+        const errorMessage =
+          result?.error ?? "Could not send the test message. Try again."
+        if (result?.field === "attachments") setAttachmentError(errorMessage)
+        else toast.error(errorMessage)
+        return
+      }
+
+      toast.success(result.message ?? "Test message sent")
+    } finally {
+      setIsSendingTest(false)
+    }
+  }
+
   async function submitValues(values: MessageValues, mode: MessageSaveMode) {
     setSubmittingMode(mode)
     setAttachmentError(null)
     try {
-      const keepAttachmentIds = attachments
-        .filter(
-          (item): item is Extract<AttachmentItem, { kind: "saved" }> =>
-            item.kind === "saved"
-        )
-        .map((item) => item.id)
-
-      const newItems = attachments.filter(
-        (item): item is Extract<AttachmentItem, { kind: "new" }> =>
-          item.kind === "new"
-      )
-
-      let targetMessageId = draftMessageId
-      let currentAttachments = attachments
-
-      if (newItems.length > 0) {
-        const existingItems = attachments.filter((item) => item.kind !== "new")
-        let presignRes: Response
-        try {
-          presignRes = await fetch("/api/messages/attachments/presign", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              messageId: targetMessageId,
-              usedNames: existingItems.map((item) => item.fileName),
-              existingCount: existingItems.length,
-              existingBytes: existingItems.reduce(
-                (sum, item) => sum + item.fileSize,
-                0
-              ),
-              files: newItems.map((item) => ({
-                fileName: item.fileName,
-                contentType: item.contentType,
-                fileSize: item.fileSize,
-              })),
-            }),
-          })
-        } catch {
-          toast.error("Couldn't reach the server. Try again.")
-          return
-        }
-
-        let presign: PresignAttachmentsResponse | null = null
-        try {
-          presign = (await presignRes.json()) as PresignAttachmentsResponse
-        } catch {
-          presign = null
-        }
-
-        if (!presign?.ok) {
-          setAttachmentError(
-            presign?.error ?? "Could not start the file upload. Try again."
-          )
-          return
-        }
-
-        targetMessageId = presign.messageId
-        setDraftMessageId(targetMessageId)
-
-        const uploadResults = await Promise.allSettled(
-          presign.uploads.map(async (slot, index) => {
-            const source = newItems[index]
-            const putRes = await fetch(slot.uploadUrl, {
-              method: "PUT",
-              headers: { "Content-Type": slot.contentType },
-              body: source.file,
-            })
-            if (!putRes.ok) {
-              throw new Error(`Upload failed for "${source.fileName}"`)
-            }
-            return { source, slot }
-          })
-        )
-
-        const failed = uploadResults.find(
-          (res): res is PromiseRejectedResult => res.status === "rejected"
-        )
-        if (failed) {
-          void cancelPendingUploads(
-            presign.uploads.map((slot) => slot.uploadId)
-          )
-          setAttachmentError(
-            "Could not upload one or more files. Check your connection and try again."
-          )
-          return
-        }
-
-        const slotByKey = new Map(
-          newItems.map((item, index) => [item.key, presign.uploads[index]])
-        )
-        currentAttachments = attachments.map((item) => {
-          if (item.kind !== "new") return item
-          const slot = slotByKey.get(item.key)!
-          return {
-            kind: "pending" as const,
-            key: item.key,
-            uploadId: slot.uploadId,
-            fileName: slot.fileName,
-            contentType: slot.contentType,
-            fileSize: slot.fileSize,
-            isImage: item.isImage,
-            previewUrl: item.previewUrl,
-          }
-        })
-        setAttachments(currentAttachments)
-      }
-
-      const pendingUploadIds = currentAttachments
-        .filter(
-          (item): item is Extract<AttachmentItem, { kind: "pending" }> =>
-            item.kind === "pending"
-        )
-        .map((item) => item.uploadId)
+      const uploaded = await ensureAttachmentsUploaded()
+      if (!uploaded) return
 
       let response: Response
       try {
@@ -493,9 +584,9 @@ export function MessageForm({
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               ...values,
-              keepAttachmentIds,
-              pendingUploadIds,
-              draftMessageId: message ? undefined : targetMessageId,
+              keepAttachmentIds: uploaded.keepAttachmentIds,
+              pendingUploadIds: uploaded.pendingUploadIds,
+              draftMessageId: message ? undefined : uploaded.targetMessageId,
               mode,
             }),
           }
@@ -947,7 +1038,7 @@ export function MessageForm({
       </Card>
 
       <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" disabled={isSubmitting || isSendingTest}>
           {isSubmitting && submittingMode === "schedule"
             ? "Saving…"
             : message?.state === "paused"
@@ -961,7 +1052,7 @@ export function MessageForm({
           <Button
             type="button"
             variant="outline"
-            disabled={isSubmitting}
+            disabled={isSubmitting || isSendingTest}
             onClick={() => submitAs("draft")}
           >
             {isSubmitting && submittingMode === "draft"
@@ -974,7 +1065,7 @@ export function MessageForm({
           <Button
             type="button"
             variant="outline"
-            disabled={isSubmitting}
+            disabled={isSubmitting || isSendingTest}
             onClick={() => submitAs("paused")}
           >
             {isSubmitting && submittingMode === "paused"
@@ -986,7 +1077,22 @@ export function MessageForm({
         <Button
           type="button"
           variant="outline"
-          disabled={isSubmitting || !isBotOnline}
+          disabled={isSubmitting || isSendingTest || !testChannelName}
+          title={
+            testChannelName
+              ? `Send test to #${testChannelName}`
+              : "Set a test channel in Bot settings"
+          }
+          onClick={handleSendTest}
+        >
+          <FlaskConicalIcon data-icon="inline-start" />
+          {isSendingTest ? "Testing…" : "Send test"}
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          disabled={isSubmitting || isSendingTest || !isBotOnline}
           title={isBotOnline ? undefined : "Bot is offline"}
           onClick={() => submitAs("send_now")}
         >
@@ -1048,22 +1154,5 @@ function LivePreview({
       timezone={timezone}
       names={names}
     />
-  )
-}
-
-function ChannelOptions({ groups }: { groups: ChannelGroup[] }) {
-  return (
-    <SelectContent position="popper">
-      {groups.map(({ category, channels }) => (
-        <SelectGroup key={category?.id ?? "none"}>
-          <SelectLabel>{category?.name ?? "No category"}</SelectLabel>
-          {channels.map(({ id, name }) => (
-            <SelectItem key={id} value={id} textValue={name}>
-              #{name}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      ))}
-    </SelectContent>
   )
 }

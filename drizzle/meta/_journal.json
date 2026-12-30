@@ -92,6 +92,13 @@
       "when": 1798604220687,
       "tag": "0012_pending_uploads",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798636759440,
+      "tag": "0013_test_channel",
+      "breakpoints": true
     }
   ]
 }
